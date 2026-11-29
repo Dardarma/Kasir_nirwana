@@ -17,7 +17,7 @@
 
         <div class="card">
             <div class="card-body">
-                <form method="GET" action="{{ route('home') }}" class="form-row align-items-end">
+                <form method="GET" action="{{ route('home', [], false) }}" class="form-row align-items-end">
                     <div class="form-group col-sm-4 col-lg-3 mb-2">
                         <label for="periode">Periode</label>
                         <select class="custom-select" id="periode" name="periode">

@@ -31,7 +31,7 @@
                     </div>
                 @endif
 
-                <form action="{{ route('login.store') }}" method="POST">
+                <form action="{{ route('login.store', [], false) }}" method="POST">
                     @csrf
                     <div class="input-group mb-3">
                         <input type="text" name="username" class="form-control" placeholder="Username"

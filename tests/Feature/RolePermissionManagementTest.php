@@ -130,7 +130,7 @@ class RolePermissionManagementTest extends TestCase
         $this->actingAs($admin)
             ->delete(route('permissions.destroy', $customPermission))
             ->assertRedirect();
-        $this->assertDatabaseMissing('permissions', ['id' => $customPermission->id]);
+        $this->assertSoftDeleted('permissions', ['id' => $customPermission->id]);
 
         $systemPermission = Permission::where('slug', 'users.view')->firstOrFail();
         $this->actingAs($admin)

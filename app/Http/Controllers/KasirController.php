@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use Exception;
 use App\Http\Requests\ConfirmTransactionDeletion;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use App\Models\Barang;
+use App\Services\NotaPdfService;
 use App\Models\Transaksi;
 use App\Models\Transaksi_detail;
 use App\Models\Stok_keluar;
@@ -37,11 +39,12 @@ class KasirController extends Controller
                 'tanggal' => 'required|date',
                 'customer_id' => [
                     'required',
-                    Rule::exists('customers', 'id')->where('status', 'aktif'),
+                    Rule::exists('customers', 'id')->where(fn ($query) => $query->where('status', 'aktif')
+                        ->orWhere('id', $request->attributes->get('revision_customer_id', 0))),
                 ],
                 'bayar' => 'required|numeric|min:0',
                 'customer_bayar' => 'required|numeric|min:0',
-                'items' => 'required|array',
+                'items' => 'required|array|min:1',
                 'metode_pembayaran' => 'required|in:tunai,transfer,qris',
                 'items.*.barang_id' => 'required|exists:barang,id',
                 'items.*.nama_barang' => 'required|string|max:255',
@@ -54,9 +57,7 @@ class KasirController extends Controller
             $customerBayar = $request->customer_bayar;
             $total = 0;
 
-            $kode_transaksi = Transaksi::generateCode('AS');
-
-            return DB::transaction(function () use ($request, $customer, $kode_transaksi, $customerBayar, $total) {
+            return DB::transaction(function () use ($request, $customer, $customerBayar, $total) {
                 $barangIds = collect($request->items)->pluck('barang_id')->unique();
                 $barangTerkunci = Barang::whereIn('id', $barangIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
                 $stokTerpakai = [];
@@ -65,6 +66,10 @@ class KasirController extends Controller
                 // Validasi stok sebelum menyimpan
                 $items = $request->items;
                 foreach ($items as $index => $item) {
+                    $original = $request->attributes->get('revision_details', collect())->get($item['detail_id'] ?? null);
+                    if ($original && ($original->barang_id != $item['barang_id'] || $original->sub_barang_id != $item['sub_barang_id'])) {
+                        $original = null;
+                    }
                     $barang = $barangTerkunci->get($item['barang_id']);
                     if (!$barang) {
                         return response()->json([
@@ -76,10 +81,9 @@ class KasirController extends Controller
                     $subBarang = sub_barang::where('id', $item['sub_barang_id'])
                         ->where('barang_id', $item['barang_id'])
                         ->where('customer_id', $customer->id)
-                        ->where('status', 'aktif')
                         ->first();
 
-                    if (! $subBarang || $barang->status !== 'aktif') {
+                    if (! $subBarang || (! $original && ($barang->status !== 'aktif' || $subBarang->status !== 'aktif'))) {
                         throw ValidationException::withMessages([
                             "items.{$index}.sub_barang_id" => 'Sub barang tidak tersedia untuk pelanggan ini.',
                         ]);
@@ -110,7 +114,15 @@ class KasirController extends Controller
                     $conversion = $conversions[$subBarang->satuan] ?? null;
                     $base = $conversions[$barang->satuan]['dasar'] ?? null;
                     $factor = $conversion && $conversion['dasar'] === $base ? $conversion['faktor'] : 0;
-                    if ($factor <= 0 || $subBarang->harga === null) {
+                    $satuanJual = $subBarang->satuan;
+                    $hargaJual = $subBarang->harga;
+                    if ($original) {
+                        $factor = $original->faktor_satuan ?? ($original->jumlah > 0 ? $original->jumlah_gram / $original->jumlah : 0);
+                        $base = $original->satuan_stok ?? $base;
+                        $satuanJual = $original->satuan;
+                        $hargaJual = $original->harga_satuan;
+                    }
+                    if ($factor <= 0 || $hargaJual === null) {
                         return response()->json([
                             'status' => 'error',
                             'message' => "Konversi satuan untuk barang {$barang->nama_barang} tidak valid."
@@ -121,17 +133,17 @@ class KasirController extends Controller
                     if ($jumlahGram <= 0 || $jumlahGram >= 1e14) {
                         return response()->json(['status' => 'error', 'message' => 'Jumlah penjualan tidak valid.'], 422);
                     }
-                    $items[$index]['satuan'] = $subBarang->satuan;
+                    $items[$index]['satuan'] = $satuanJual;
                     $items[$index]['faktor_satuan'] = $factor;
                     $items[$index]['satuan_stok'] = $base;
                     $items[$index]['jumlah_gram'] = $jumlahGram;
-                    $items[$index]['harga'] = $subBarang->harga;
-                    $items[$index]['sub_total'] = $item['jumlah'] * $subBarang->harga;
+                    $items[$index]['harga'] = $hargaJual;
+                    $items[$index]['sub_total'] = (int) round($item['jumlah'] * $hargaJual);
                     $total += $items[$index]['sub_total'];
 
                     // Hitung stok saat ini
-                    $stok_masuk = DB::table('stok_masuk')->where('barang_id', $item['barang_id'])->sum('qty_masuk');
-                    $stok_keluar = DB::table('stok_keluar')->where('barang_id', $item['barang_id'])->sum('qty_keluar');
+                    $stok_masuk = DB::table('stok_masuk')->whereNull('deleted_at')->where('barang_id', $item['barang_id'])->sum('qty_masuk');
+                    $stok_keluar = DB::table('stok_keluar')->whereNull('deleted_at')->where('barang_id', $item['barang_id'])->sum('qty_keluar');
                     $stok_tersedia = round($stok_masuk - $stok_keluar - ($stokTerpakai[$barang->id] ?? 0), 2);
 
                     if ($stok_tersedia < $jumlahGram) {
@@ -149,6 +161,7 @@ class KasirController extends Controller
                 $statusPembayaran = $customerBayar >= $total ? 'lunas' : 'belum_lunas';
                 $tanggal_pembayaran = $statusPembayaran === 'lunas' ? Carbon::now()->toDateString() : null;
 
+                $kode_transaksi = Transaksi::generateCode('AS');
                 $transaksi = Transaksi::create([
                     'tanggal' => $request->tanggal,
                     'customer_id' => $customer->id,
@@ -200,7 +213,7 @@ class KasirController extends Controller
             });
         } catch (ValidationException $e) {
             throw $e;
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             report($e);
             return response()->json([
                 'status' => 'error',
@@ -209,134 +222,18 @@ class KasirController extends Controller
         }
     }
 
-    public function downloadNota($id)
+    public function downloadNota($id, NotaPdfService $notaPdf)
     {
         $transaksi = Transaksi::with(['transaksiDetail', 'customerData'])
             ->where('jenis_transaksi', 'penjualan')
             ->findOrFail($id);
 
-        $pdf = $this->buatPdfNota($transaksi);
+        $pdf = $notaPdf->generate($transaksi);
         $filename = 'nota-' . $transaksi->kode_transaksi . '.pdf';
 
         return response()->streamDownload(function () use ($pdf) {
             echo $pdf;
         }, $filename, ['Content-Type' => 'application/pdf']);
-    }
-
-    private function buatPdfNota(Transaksi $transaksi): string
-    {
-        $items = $transaksi->transaksiDetail;
-        $wrappedNames = $items->map(fn ($item) => explode("\n", wordwrap(
-            iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $item->nama_barang) ?: $item->nama_barang,
-            34,
-            "\n",
-            true
-        )));
-        $extraNameLines = $wrappedNames->sum(fn ($parts) => max(0, count($parts) - 1));
-        $height = max(500, 420 + ($items->count() * 19) + ($extraNameLines * 12));
-        $content = '';
-        $text = function (float $x, float $y, string $value, string $font = 'F1', int $size = 10) use (&$content): void {
-            $value = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $value) ?: $value;
-            $value = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $value);
-            $content .= "BT /{$font} {$size} Tf 1 0 0 1 {$x} {$y} Tm ({$value}) Tj ET\n";
-        };
-        $rule = function (float $y) use (&$content): void {
-            $content .= "0.5 w 40 {$y} m 555 {$y} l S\n";
-        };
-
-        $y = $height - 42;
-        $text(205, $y, 'KASIR NIRWANA', 'F2', 17);
-        $y -= 20;
-        $text(227, $y, 'NOTA PENJUALAN', 'F2', 12);
-        $y -= 15;
-        $rule($y);
-
-        $y -= 24;
-        $text(42, $y, 'Tanggal', 'F2');
-        $text(110, $y, ': ' . Carbon::parse($transaksi->tanggal)->format('d-m-Y'));
-        $y -= 17;
-        $text(42, $y, 'Nomor Nota', 'F2');
-        $text(110, $y, ': ' . $transaksi->kode_transaksi);
-        $y -= 17;
-        $text(42, $y, 'Customer', 'F2');
-        $text(110, $y, ': ' . ($transaksi->customerData?->name ?? $transaksi->customer ?? '-'));
-        $y -= 17;
-        $text(42, $y, 'Metode Pembayaran', 'F2');
-        $text(150, $y, ': ' . strtoupper($transaksi->metode_pembayaran ?? '-'));
-
-        $y -= 20;
-        $rule($y);
-        $y -= 22;
-        $text(42, $y, 'No', 'F2');
-        $text(68, $y, 'Nama Barang', 'F2');
-        $text(300, $y, 'Jumlah', 'F2');
-        $text(365, $y, 'Harga Satuan', 'F2');
-        $text(470, $y, 'Total Harga', 'F2');
-        $y -= 8;
-        $rule($y);
-        $y -= 19;
-
-        foreach ($items as $index => $item) {
-            $nameLines = $wrappedNames[$index];
-            $text(42, $y, (string) ($index + 1) . '.');
-            $text(68, $y, $nameLines[0]);
-            $text(300, $y, format_jumlah($item->jumlah) . ' ' . $item->satuan);
-            $text(365, $y, format_rupiah($item->harga_satuan));
-            $text(470, $y, format_rupiah($item->subtotal));
-            $y -= 15;
-            foreach (array_slice($nameLines, 1) as $extraLine) {
-                $text(68, $y, $extraLine);
-                $y -= 12;
-            }
-            $y -= 4;
-        }
-
-        $rule($y);
-        $y -= 22;
-        $text(345, $y, 'Jumlah Penjualan', 'F2');
-        $text(465, $y, ': ' . format_rupiah($transaksi->total_bayar));
-        $y -= 17;
-        $text(345, $y, 'Dibayar', 'F2');
-        $text(465, $y, ': ' . format_rupiah($transaksi->customer_bayar));
-        $y -= 17;
-        $sisa = max(0, (float) $transaksi->total_bayar - (float) $transaksi->customer_bayar);
-        $text(345, $y, 'Sisa Pembayaran', 'F2');
-        $text(465, $y, ': ' . format_rupiah($sisa));
-        $y -= 17;
-        $text(345, $y, 'Status', 'F2');
-        $text(465, $y, ': ' . strtoupper(str_replace('_', ' ', $transaksi->status_pembayaran)));
-        $y -= 18;
-        $rule($y);
-        $y -= 24;
-        $text(42, $y, 'Terima kasih telah berbelanja di Nirwana.');
-        $y -= 18;
-        $rule($y);
-        $y -= 20;
-        $text(42, $y, 'Catatan:');
-
-        $objects = [
-            '<< /Type /Catalog /Pages 2 0 R >>',
-            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 {$height}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
-            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
-            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
-            '<< /Length ' . strlen($content) . ">>\nstream\n{$content}\nendstream",
-        ];
-
-        $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
-        $offsets = [0];
-        foreach ($objects as $index => $object) {
-            $offsets[] = strlen($pdf);
-            $pdf .= ($index + 1) . " 0 obj\n{$object}\nendobj\n";
-        }
-        $xrefOffset = strlen($pdf);
-        $pdf .= 'xref' . "\n0 " . (count($objects) + 1) . "\n0000000000 65535 f \n";
-        foreach (array_slice($offsets, 1) as $offset) {
-            $pdf .= sprintf('%010d 00000 n ', $offset) . "\n";
-        }
-        $pdf .= 'trailer' . "\n<< /Size " . (count($objects) + 1) . " /Root 1 0 R >>\nstartxref\n{$xrefOffset}\n%%EOF";
-
-        return $pdf;
     }
 
     public function list(Request $request)
@@ -381,7 +278,7 @@ class KasirController extends Controller
                 'data' => $transaksi->transaksiDetail,
                 'transaksi' => $transaksi
             ]);
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             report($e);
             return response()->json([
                 'status' => 'error',
@@ -433,7 +330,7 @@ class KasirController extends Controller
                     'data' => $stok
                 ]);
             }
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             report($e);
             return response()->json([
                 'status' => 'error',
@@ -472,7 +369,7 @@ class KasirController extends Controller
                 'data' => $barang,
                 'message' => 'Data barang berhasil dimuat'
             ]);
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             report($e);
             return response()->json([
                 'status' => 'error',
@@ -530,7 +427,7 @@ class KasirController extends Controller
             });
         } catch (ValidationException $e) {
             throw $e;
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             report($e);
             return response()->json([
                 'status' => 'error',
@@ -555,7 +452,7 @@ class KasirController extends Controller
             });
 
             return redirect()->back()->with('success', 'Transaksi ' . $transaksi->kode_transaksi . ' berhasil dihapus dan stok dikembalikan');
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             report($e);
             return redirect()->back()->with('error', 'Gagal menghapus transaksi');
         }

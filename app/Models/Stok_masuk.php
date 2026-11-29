@@ -3,9 +3,12 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Stok_masuk extends Model
 {
+    use SoftDeletes;
+
     protected $table = 'stok_masuk';
 
     protected $guarded = ['id'];

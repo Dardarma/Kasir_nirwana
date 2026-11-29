@@ -9,7 +9,7 @@
         <div class="card-header d-flex align-items-center">
             <h3 class="card-title">Manajemen User</h3>
             <div class="ml-auto d-flex">
-                <form action="{{ route('users.index') }}" method="GET" class="mr-2">
+                <form action="{{ route('users.index', [], false) }}" method="GET" class="mr-2">
                     <div class="input-group input-group-sm" style="width: 240px;">
                         <input type="text" name="search" class="form-control" placeholder="Cari user..."
                             value="{{ request('search') }}">
@@ -75,7 +75,7 @@
                                             <i class="fas fa-user-slash" aria-hidden="true"></i>
                                         </button>
                                     @else
-                                    <form action="{{ route('users.destroy', $user) }}" method="POST" class="d-inline"
+                                    <form action="{{ route('users.destroy', $user, false) }}" method="POST" class="d-inline"
                                         onsubmit="return confirm('Nonaktifkan user {{ addslashes($user->username) }}?')">
                                         @csrf
                                         @method('DELETE')
@@ -104,7 +104,7 @@
     @if (auth()->user()->hasPermission('users.create'))
     <div class="modal fade" id="create-user" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog">
-            <form action="{{ route('users.store') }}" method="POST" class="modal-content">
+            <form action="{{ route('users.store', [], false) }}" method="POST" class="modal-content">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title">Tambah User</h5>
@@ -127,7 +127,7 @@
         @continue(! $isSuperAdmin && $user->roles->contains('slug', 'super-admin'))
         <div class="modal fade" id="edit-user-{{ $user->id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog">
-                <form action="{{ route('users.update', $user) }}" method="POST" class="modal-content">
+                <form action="{{ route('users.update', $user, false) }}" method="POST" class="modal-content">
                     @csrf
                     @method('PUT')
                     <div class="modal-header">

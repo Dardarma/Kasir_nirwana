@@ -11,7 +11,7 @@
         <div class="card-header d-flex align-items-center">
             <h3 class="card-title">Pengaturan Permission</h3>
             <div class="ml-auto d-flex">
-                <form action="{{ route('permissions.index') }}" method="GET" class="mr-2">
+                <form action="{{ route('permissions.index', [], false) }}" method="GET" class="mr-2">
                     <div class="input-group input-group-sm" style="width: 240px;">
                         <input type="text" name="search" class="form-control" placeholder="Cari permission..."
                             value="{{ request('search') }}">
@@ -62,7 +62,7 @@
                                     <i class="fas fa-edit"></i> Edit
                                 </button>
                                 @if (! $isSystem)
-                                    <form action="{{ route('permissions.destroy', $permission) }}" method="POST"
+                                    <form action="{{ route('permissions.destroy', $permission, false) }}" method="POST"
                                         class="d-inline" onsubmit="return confirm('Hapus permission {{ addslashes($permission->name) }}?')">
                                         @csrf
                                         @method('DELETE')
@@ -89,7 +89,7 @@
 
     <div class="modal fade" id="create-permission" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog">
-            <form action="{{ route('permissions.store') }}" method="POST" class="modal-content permission-form">
+            <form action="{{ route('permissions.store', [], false) }}" method="POST" class="modal-content permission-form">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title">Tambah Permission</h5>
@@ -109,7 +109,7 @@
     @foreach ($permissions as $permission)
         <div class="modal fade" id="edit-permission-{{ $permission->id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog">
-                <form action="{{ route('permissions.update', $permission) }}" method="POST" class="modal-content">
+                <form action="{{ route('permissions.update', $permission, false) }}" method="POST" class="modal-content">
                     @csrf
                     @method('PUT')
                     <div class="modal-header">

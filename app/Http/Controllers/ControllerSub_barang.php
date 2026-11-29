@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Exception;
 use Illuminate\Http\Request;
 use App\Models\sub_barang;
 use App\Models\Barang;
@@ -52,7 +53,7 @@ class ControllerSub_barang extends Controller
             'barang' => 'required|exists:barang,id',
             'sub_nama' => 'required|string|max:255',
             'customer' => ['required', Rule::exists('customers', 'id')->where('status', 'aktif')],
-            'satuan' => 'required|string|exists:satuan,nama',
+            'satuan' => ['required', 'string', Rule::exists('satuan', 'nama')->whereNull('deleted_at')],
             'harga' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
         ]);
 
@@ -68,7 +69,7 @@ class ControllerSub_barang extends Controller
             ] + $attributes);
 
             return redirect()->to(route('sub_barang.index', $request->query->all(), false))->with('success', 'Sub barang berhasil ditambahkan');
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             report($e);
             return redirect()->to(route('sub_barang.index', $request->query->all(), false))->with('error', 'Gagal menambahkan sub barang');
         }
@@ -80,7 +81,7 @@ class ControllerSub_barang extends Controller
             'nama_barang' => 'required|exists:barang,id',
             'sub_nama' => 'required|string|max:255',
             'customer' => ['required', Rule::exists('customers', 'id')->where('status', 'aktif')],
-            'satuan' => 'required|string|exists:satuan,nama',
+            'satuan' => ['required', 'string', Rule::exists('satuan', 'nama')->whereNull('deleted_at')],
             'harga' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
         ]);
 
@@ -96,7 +97,7 @@ class ControllerSub_barang extends Controller
             ] + $attributes);
 
             return redirect()->to(route('sub_barang.index', $request->query->all(), false))->with('success', 'Sub barang berhasil diupdate');
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             report($e);
             return redirect()->to(route('sub_barang.index', $request->query->all(), false))->with('error', 'Gagal mengupdate sub barang');
         }
@@ -109,7 +110,7 @@ class ControllerSub_barang extends Controller
             $subBarang->update(['status' => 'nonaktif']);
 
             return redirect()->to(route('sub_barang.index', $request->query->all(), false))->with('success', 'Sub barang berhasil dihapus');
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             report($e);
             return redirect()->to(route('sub_barang.index', $request->query->all(), false))->with('error', 'Gagal menghapus sub barang');
         }

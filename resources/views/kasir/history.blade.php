@@ -95,10 +95,13 @@
                                         <a class="btn btn-info btn-sm btn-detail" data-toggle="modal" data-target="#detail"
                                             data-id="{{ $item->id }}"
                                             @if (auth()->user()->hasPermission('kasir.delete'))
-                                                data-delete-url="{{ route('kasir.destroy', $item->id) }}"
+                                                data-delete-url="{{ route('kasir.destroy', $item->id, false) }}"
                                                 data-delete-code="{{ $item->kode_transaksi }}"
                                             @endif
                                         ><small>Detail</small></a>
+                                        @if (auth()->user()->hasPermission('kasir.update'))
+                                            <a class="btn btn-warning btn-sm" href="{{ route('kasir.edit', array_merge(request()->query(), ['id' => $item->id]), false) }}">Edit</a>
+                                        @endif
                                     </td>
                                 </tr>
                             @endforeach

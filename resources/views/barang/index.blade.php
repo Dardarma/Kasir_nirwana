@@ -13,7 +13,7 @@
                         <div class="col-12 col-md">
                             <div class="d-flex flex-wrap justify-content-md-end align-items-center gap-2">
                                 
-                                <form method="GET" action="{{ url('/barang') }}" class="d-flex flex-wrap align-items-center gap-2">
+                                <form method="GET" action="/barang" class="d-flex flex-wrap align-items-center gap-2">
                                     <div class="input-group input-group-sm mx-1" style="width: 80px;">
                                         <select class="custom-select" name="paginate" onchange="this.form.submit()">
                                             <option value="10" {{ request('paginate') == 10 ? 'selected' : '' }}>10</option>

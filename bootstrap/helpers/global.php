@@ -35,11 +35,11 @@ if (!function_exists('get_stok')) {
             DB::raw('(
                 SELECT COALESCE(SUM(qty_masuk), 0) 
                 FROM stok_masuk 
-                WHERE barang_id = barang.id
+                WHERE deleted_at IS NULL AND barang_id = barang.id
             ) - (
                 SELECT COALESCE(SUM(qty_keluar), 0) 
                 FROM stok_keluar 
-                WHERE barang_id = barang.id
+                WHERE deleted_at IS NULL AND barang_id = barang.id
             ) as stok')
         ])
         ->where('status', 'aktif') // Hanya barang aktif
@@ -53,17 +53,13 @@ if (!function_exists('get_stok')) {
 if (!function_exists('get_stok_by_id')) {
     function get_stok_by_id($barang_id, $gramasi = 1)
     {
-        $stok_masuk = DB::table('stok_masuk')
-            ->where('barang_id', $barang_id)
-            ->sum('qty_masuk')/$gramasi;
+        // A single statement reads incoming and outgoing stock from one snapshot.
+        $row = DB::selectOne('SELECT
+            (SELECT COALESCE(SUM(qty_masuk), 0) FROM stok_masuk WHERE barang_id = ? AND deleted_at IS NULL)
+            - (SELECT COALESCE(SUM(qty_keluar), 0) FROM stok_keluar WHERE barang_id = ? AND deleted_at IS NULL) AS stok',
+            [$barang_id, $barang_id]);
 
-        $stok_keluar = DB::table('stok_keluar')
-            ->where('barang_id', $barang_id)
-            ->sum('qty_keluar')/$gramasi;
-
-        // dd($stok_masuk, $stok_keluar);
-
-        return $stok_masuk - $stok_keluar;
+        return $row->stok / $gramasi;
     }
 }
 

@@ -5,7 +5,7 @@
         <div class="card-header d-flex align-items-center">
             <h3 class="card-title">Manajemen Customer</h3>
             <div class="ml-auto d-flex align-items-center">
-                <form action="{{ route('customers.index') }}" method="GET" class="form-inline mr-2">
+                <form action="{{ route('customers.index', [], false) }}" method="GET" class="form-inline mr-2">
                     <select name="paginate" class="custom-select custom-select-sm mr-1" onchange="this.form.submit()">
                         @foreach ([10, 25, 50, 100] as $size)
                             <option value="{{ $size }}" @selected(request('paginate', 10) == $size)>{{ $size }}</option>
@@ -51,7 +51,7 @@
                                     <i class="fas fa-edit"></i> Edit
                                 </button>
                                 @if ($customer->status === 'aktif')
-                                    <form action="{{ route('customers.destroy', $customer) }}" method="POST" class="d-inline"
+                                    <form action="{{ route('customers.destroy', $customer, false) }}" method="POST" class="d-inline"
                                         onsubmit="return confirm('Nonaktifkan customer {{ addslashes($customer->name) }}?')">
                                         @csrf
                                         @method('DELETE')
@@ -78,7 +78,7 @@
 
     <div class="modal fade" id="create-customer" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog">
-            <form action="{{ route('customers.store') }}" method="POST" class="modal-content">
+            <form action="{{ route('customers.store', [], false) }}" method="POST" class="modal-content">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title">Tambah Customer</h5>
@@ -98,7 +98,7 @@
     @foreach ($customers as $customer)
         <div class="modal fade" id="edit-customer-{{ $customer->id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog">
-                <form action="{{ route('customers.update', $customer) }}" method="POST" class="modal-content">
+                <form action="{{ route('customers.update', $customer, false) }}" method="POST" class="modal-content">
                     @csrf
                     @method('PUT')
                     <div class="modal-header">

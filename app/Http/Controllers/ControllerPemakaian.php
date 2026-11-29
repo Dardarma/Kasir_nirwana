@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use Exception;
+use Illuminate\Validation\Rule;
 use App\Http\Requests\ConfirmTransactionDeletion;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use App\Models\Transaksi;
 use App\Models\Transaksi_detail;
@@ -21,12 +22,6 @@ class ControllerPemakaian extends Controller
             ->where('kategori', 'produksi')
             ->whereNotIn('sub_kategori', ['penolong/alat', 'produk_jadi'])
             ->get();
-
-        // Debug: lihat data barang yang di-load
-        Log::info('Barang loaded for pemakaian:', $barang->toArray());
-
-        // Debug dengan dd untuk melihat data langsung
-        // dd($barang); // Uncomment ini untuk debug
 
         return view('pemakaian.index', ['barang' => $barang, 'conversions' => Satuan::konversiStok()]);
     }
@@ -53,8 +48,8 @@ class ControllerPemakaian extends Controller
                 'stok' => $stok,
                 'barang_id' => $barang_id
             ]);
-        } catch (\Exception $e) {
-            Log::error('Error getting stok realtime: ' . $e->getMessage());
+        } catch (Exception $e) {
+            report($e);
             return response()->json([
                 'status' => 'error',
                 'message' => 'Gagal mengambil data stok'
@@ -71,7 +66,7 @@ class ControllerPemakaian extends Controller
                 'items.*.barang_id' => 'required|exists:barang,id',
                 'items.*.nama_barang' => 'required|string|max:255',
                 'items.*.jumlah' => 'required|numeric|min:0.01|decimal:0,2|max:999999999',
-                'items.*.satuan' => 'required|exists:satuan,nama',
+                'items.*.satuan' => ['required', Rule::exists('satuan', 'nama')->whereNull('deleted_at')],
             ], ['items.*.jumlah.decimal' => 'Jumlah maksimal dua angka desimal. Pilih satuan yang lebih kecil bila diperlukan.', 'items.*.jumlah.min' => 'Jumlah minimal 0,01. Pilih satuan yang lebih kecil bila diperlukan.']);
 
             // create kode transaksi
@@ -169,8 +164,8 @@ class ControllerPemakaian extends Controller
                 'message' => $e->getMessage(),
                 'errors' => $e->errors(),
             ], 422);
-        } catch (\Exception $e) {
-            Log::error('Error storing pemakaian: ' . $e->getMessage());
+        } catch (Exception $e) {
+            report($e);
             return response()->json([
                 'status' => 'error',
                 'message' => 'Gagal menyimpan pemakaian'
@@ -214,7 +209,7 @@ class ControllerPemakaian extends Controller
                 'data' => $transaksi->transaksiDetail,
                 'transaksi' => $transaksi
             ]);
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             report($e);
             return response()->json([
                 'status' => 'error',
@@ -237,7 +232,7 @@ class ControllerPemakaian extends Controller
             });
 
             return redirect()->back()->with('success', 'Transaksi pemakaian berhasil dibatalkan');
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             report($e);
             return redirect()->back()->with('error', 'Gagal membatalkan transaksi');
         }

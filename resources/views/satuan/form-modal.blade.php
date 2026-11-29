@@ -2,7 +2,7 @@
 
 <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-labelledby="{{ $modalId }}-title" aria-hidden="true">
     <div class="modal-dialog">
-        <form action="{{ $unit ? route('satuan.update', $unit) : route('satuan.store') }}" method="POST" class="modal-content">
+        <form action="{{ $unit ? route('satuan.update', $unit, false) : route('satuan.store', [], false) }}" method="POST" class="modal-content">
             @csrf
             @if ($unit)
                 @method('PUT')

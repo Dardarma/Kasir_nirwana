@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use RuntimeException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +36,7 @@ class Transaksi extends Model
                 $nextNumber = (int) $sequence->last_number + 1;
 
                 if ($nextNumber > 999) {
-                    throw new \RuntimeException('Nomor transaksi kasir hari ini sudah mencapai batas 999.');
+                    throw new RuntimeException('Nomor transaksi kasir hari ini sudah mencapai batas 999.');
                 }
 
                 DB::table('kasir_code_sequences')
@@ -62,6 +63,21 @@ class Transaksi extends Model
     public function customerData(): BelongsTo
     {
         return $this->belongsTo(Customer::class, 'customer_id');
+    }
+
+    public function transaksiSebelumnya(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'menggantikan_id');
+    }
+
+    public function revisionToken(): string
+    {
+        return hash('sha256', json_encode($this->getAttributes(), JSON_THROW_ON_ERROR));
+    }
+
+    public function pengubah(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'diedit_oleh');
     }
  
 }

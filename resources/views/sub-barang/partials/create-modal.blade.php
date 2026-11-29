@@ -8,7 +8,7 @@
                 </button>
             </div>
             <div class="modal-body">
-                <form method="post" action="{{ route('sub_barang.store') }}" enctype="multipart/form-data">
+                <form method="post" action="{{ route('sub_barang.store', [], false) }}" enctype="multipart/form-data">
                     @csrf
                     <div class="form-group">
                         <label for="nama_barang">Nama Barang</label>

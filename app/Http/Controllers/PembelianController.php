@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use Exception;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Carbon;
 use App\Models\Transaksi;
 use App\Models\Barang;
 use App\Models\Satuan;
 use App\Models\Stok_masuk;
 use App\Models\Transaksi_detail;
-
 use App\Http\Requests\ConfirmTransactionDeletion;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -35,7 +36,7 @@ class PembelianController extends Controller
         'items.*.barang_id' => 'required|exists:barang,id',
         'items.*.nama_barang' => 'required|string|max:255',
         'items.*.jumlah' => 'required|numeric|min:0.01|decimal:0,2|max:999999999',
-        'items.*.satuan' => 'required|exists:satuan,nama',
+        'items.*.satuan' => ['required', Rule::exists('satuan', 'nama')->whereNull('deleted_at')],
         'items.*.harga' => 'required|numeric|min:0',
       ], ['items.*.jumlah.decimal' => 'Jumlah maksimal dua angka desimal. Pilih satuan yang lebih kecil bila diperlukan.', 'items.*.jumlah.min' => 'Jumlah minimal 0,01. Pilih satuan yang lebih kecil bila diperlukan.']);
 
@@ -114,7 +115,7 @@ class PembelianController extends Controller
       ]);
     } catch (ValidationException $e) {
         throw $e;
-    } catch (\Exception $e) {
+    } catch (Exception $e) {
         report($e);
       return response()->json([
         'status' => 'error',
@@ -160,7 +161,7 @@ class PembelianController extends Controller
         'data' => $transaksi->transaksiDetail,
         'transaksi' => $transaksi
       ]);
-    } catch (\Exception $e) {
+    } catch (Exception $e) {
         report($e);
       return response()->json([
         'status' => 'error',
@@ -219,7 +220,7 @@ class PembelianController extends Controller
       });
     } catch (ValidationException $e) {
       throw $e;
-    } catch (\Exception $e) {
+    } catch (Exception $e) {
         report($e);
       return response()->json([
         'status' => 'error',
@@ -259,7 +260,7 @@ class PembelianController extends Controller
       return redirect()->back()->with('success', 'Transaksi pembelian berhasil dibatalkan');
     } catch (ValidationException $e) {
       throw $e;
-    } catch (\Exception $e) {
+    } catch (Exception $e) {
         report($e);
       return redirect()->back()->with('error', 'Gagal membatalkan transaksi');
     }

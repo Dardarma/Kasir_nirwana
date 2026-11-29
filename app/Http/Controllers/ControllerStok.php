@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use Exception;
 use App\Models\Barang;
 use App\Models\Satuan;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 class ControllerStok extends Controller
 {
@@ -26,11 +26,11 @@ class ControllerStok extends Controller
                 'satuan',
                 'harga',
                 // Subquery untuk stok masuk
-                DB::raw('(SELECT COALESCE(SUM(qty_masuk), 0) FROM stok_masuk WHERE barang_id = barang.id) as stok_masuk'),
+                DB::raw('(SELECT COALESCE(SUM(qty_masuk), 0) FROM stok_masuk WHERE deleted_at IS NULL AND barang_id = barang.id) as stok_masuk'),
                 // Subquery untuk stok keluar  
-                DB::raw('(SELECT COALESCE(SUM(qty_keluar), 0) FROM stok_keluar WHERE barang_id = barang.id) as stok_keluar'),
+                DB::raw('(SELECT COALESCE(SUM(qty_keluar), 0) FROM stok_keluar WHERE deleted_at IS NULL AND barang_id = barang.id) as stok_keluar'),
                 // Subquery untuk stok akhir
-                DB::raw('(SELECT COALESCE(SUM(qty_masuk), 0) FROM stok_masuk WHERE barang_id = barang.id) - (SELECT COALESCE(SUM(qty_keluar), 0) FROM stok_keluar WHERE barang_id = barang.id) as stok'),
+                DB::raw('(SELECT COALESCE(SUM(qty_masuk), 0) FROM stok_masuk WHERE deleted_at IS NULL AND barang_id = barang.id) - (SELECT COALESCE(SUM(qty_keluar), 0) FROM stok_keluar WHERE deleted_at IS NULL AND barang_id = barang.id) as stok'),
 
             ])
             ->when($search, function ($query, $search) {
@@ -73,8 +73,9 @@ class ControllerStok extends Controller
             // dd($data);
 
             return view('reports.laba-rugi', compact('data'));
-        }catch (\Exception $e)
+        }catch (Exception $e)
         {
+            report($e);
             return redirect()->back()->withErrors(['Gagal mengambil data laba rugi']);
         }
 

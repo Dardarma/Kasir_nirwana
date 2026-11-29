@@ -99,7 +99,8 @@ class TransactionSecurityTest extends TestCase
         $this->put($url, $confirmation)->assertSessionHas('success');
 
         $this->assertDatabaseHas('transaksi', ['id' => $transaksi->id, 'status' => 'dibatalkan']);
-        $this->assertDatabaseCount('stok_keluar', 0);
+        $this->assertDatabaseCount('stok_keluar', 1);
+        $this->assertSoftDeleted('stok_keluar', ['transaksi_detail_id' => $transaksi->transaksiDetail()->sole()->id]);
         $this->assertEquals(1250, get_stok_by_id($this->barang->id));
     }
 
@@ -133,7 +134,8 @@ class TransactionSecurityTest extends TestCase
         $this->put($url, $confirmation)->assertSessionHas('success');
 
         $this->assertSame('dibatalkan', $purchase->fresh()->status);
-        $this->assertDatabaseCount('stok_masuk', 0);
+        $this->assertDatabaseCount('stok_masuk', 1);
+        $this->assertSoftDeleted('stok_masuk', ['transaksi_detail_id' => $purchase->transaksiDetail()->sole()->id]);
         $this->assertEquals(0, get_stok_by_id($this->barang->id));
         $this->putJson(route('pembelian.update', $purchase->id), ['customer_bayar' => 1250])
             ->assertUnprocessable();
@@ -171,7 +173,8 @@ class TransactionSecurityTest extends TestCase
         ])->assertSessionHas('success');
 
         $this->assertSame('dibatalkan', $sale->fresh()->status);
-        $this->assertDatabaseCount('stok_keluar', 0);
+        $this->assertDatabaseCount('stok_keluar', 1);
+        $this->assertSoftDeleted('stok_keluar', ['transaksi_detail_id' => $sale->transaksiDetail()->sole()->id]);
         $this->assertEquals(1250, get_stok_by_id($this->barang->id));
         $this->putJson(route('kasir.update', $sale->id), ['customer_bayar' => 1000])
             ->assertUnprocessable();

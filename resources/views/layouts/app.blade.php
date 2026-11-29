@@ -128,7 +128,7 @@
                     <span class="text-muted"><i class="fas fa-user mr-1"></i>{{ auth()->user()->name }}</span>
                 </li>
                 <li class="nav-item">
-                    <form action="{{ route('logout') }}" method="POST">
+                    <form action="{{ route('logout', [], false) }}" method="POST">
                         @csrf
                         <button type="submit" class="btn btn-link nav-link" title="Keluar">
                             <i class="fas fa-sign-out-alt"></i> <span class="logout-label">Keluar</span>

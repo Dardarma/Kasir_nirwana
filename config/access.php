@@ -30,7 +30,7 @@ return [
 
         'kasir.view' => ['name' => 'Lihat Kasir', 'description' => 'Membuka kasir dan melihat riwayat penjualan.'],
         'kasir.create' => ['name' => 'Buat Transaksi Kasir', 'description' => 'Menyimpan transaksi penjualan baru.'],
-        'kasir.update' => ['name' => 'Ubah Transaksi Kasir', 'description' => 'Mengubah status pembayaran penjualan.'],
+        'kasir.update' => ['name' => 'Ubah Transaksi Kasir', 'description' => 'Mengedit transaksi dan pembayaran penjualan.'],
         'kasir.delete' => ['name' => 'Hapus Transaksi Kasir', 'description' => 'Membatalkan atau menghapus transaksi penjualan.'],
 
         'pembelian.view' => ['name' => 'Lihat Pembelian', 'description' => 'Membuka pembelian dan melihat riwayatnya.'],
@@ -40,6 +40,7 @@ return [
 
         'produksi.view' => ['name' => 'Lihat Produksi', 'description' => 'Membuka produksi dan melihat riwayatnya.'],
         'produksi.create' => ['name' => 'Buat Produksi', 'description' => 'Menyimpan hasil produksi baru.'],
+        'produksi.update' => ['name' => 'Ubah Produksi', 'description' => 'Mengedit hasil produksi dengan menyimpan riwayat transaksi sebelumnya.'],
         'produksi.delete' => ['name' => 'Hapus Produksi', 'description' => 'Membatalkan atau menghapus transaksi produksi.'],
 
         'pemakaian.view' => ['name' => 'Lihat Pemakaian', 'description' => 'Membuka pemakaian barang dan melihat riwayatnya.'],

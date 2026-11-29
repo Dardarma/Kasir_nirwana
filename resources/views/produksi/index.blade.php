@@ -6,7 +6,7 @@
         <div class="col-7 transaction-summary">
             <div class="card mt-1">
                 <div class="card-body">
-                    <form method="post" action="{{ route('produksi.store') }}" id="produksi-form">
+                    <form method="post" action="{{ route('produksi.store', [], false) }}" id="produksi-form">
                         @csrf
                         <table>
                             <tr>

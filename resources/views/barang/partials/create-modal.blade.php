@@ -8,7 +8,7 @@
                 </button>
             </div>
             <div class="modal-body">
-                <form method="post" action="{{ route('Barang_store') }}" enctype="multipart/form-data">
+                <form method="post" action="{{ route('Barang_store', [], false) }}" enctype="multipart/form-data">
                     @csrf
                     @include('barang.partials.fields', ['modal' => 'add'])
                     <div class="my-2">

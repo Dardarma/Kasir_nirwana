@@ -1,0 +1,209 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\{Barang, Customer, Permission, Role, Satuan, Stok_masuk, Stok_keluar, sub_barang, Transaksi, User};
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class TransactionRevisionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Barang $barang;
+    private sub_barang $sub;
+    private Customer $customer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $user = User::factory()->create();
+        $user->roles()->attach(Role::where('slug', 'super-admin')->sole());
+        $this->actingAs($user);
+        $this->barang = Barang::create(['nama_barang' => 'Nugget', 'kategori' => 'jadi', 'sub_kategori' => 'produk_jadi', 'satuan' => 'gram', 'harga' => 1000]);
+        $this->customer = Customer::create(['name' => 'Umum', 'status' => 'aktif']);
+        $this->sub = sub_barang::create(['barang_id' => $this->barang->id, 'customer_id' => $this->customer->id, 'sub_nama' => 'Nugget Umum', 'satuan' => 'kg', 'satuan_terkecil' => 'gram', 'harga' => 10000]);
+    }
+
+    private function production(float $qty = 10): Transaksi
+    {
+        $this->postJson('/produksi', ['tanggal' => '2026-11-20', 'items' => [[
+            'barang_id' => $this->barang->id, 'nama_barang' => 'Nugget', 'jumlah' => $qty, 'satuan' => 'kg',
+        ]]])->assertOk();
+        return Transaksi::where('jenis_transaksi', 'produksi')->latest('id')->firstOrFail();
+    }
+
+    private function sale(float $qty = 8): Transaksi
+    {
+        $this->postJson('/kasir', ['tanggal' => '2026-11-20', 'customer_id' => $this->customer->id,
+            'bayar' => 0, 'customer_bayar' => 0, 'metode_pembayaran' => 'tunai', 'items' => [[
+                'barang_id' => $this->barang->id, 'sub_barang_id' => $this->sub->id,
+                'nama_barang' => 'Nugget Umum', 'jumlah' => $qty,
+            ]],
+        ])->assertOk();
+        return Transaksi::where('jenis_transaksi', 'penjualan')->latest('id')->firstOrFail();
+    }
+
+    private function payload(Transaksi $old, float $qty): array
+    {
+        $item = $old->transaksiDetail()->sole();
+        return ['version' => $old->fresh()->revisionToken(), 'tanggal' => $old->tanggal,
+            'customer_id' => $this->customer->id, 'customer_bayar' => 0, 'metode_pembayaran' => 'tunai',
+            'items' => [['detail_id' => $item->id, 'barang_id' => $item->barang_id,
+                'sub_barang_id' => $item->sub_barang_id, 'nama_barang' => $item->nama_barang,
+                'jumlah' => $qty, 'satuan' => $item->satuan, 'harga' => $item->harga_satuan]],
+        ];
+    }
+
+    public function test_sale_replacement_uses_own_previous_stock_and_preserves_history_and_price(): void
+    {
+        $this->production();
+        $old = $this->sale();
+        $this->sub->update(['harga' => 25000]);
+        $payload = $this->payload($old, 9);
+        $response = $this->putJson("/kasir/{$old->id}/revision", $payload)->assertOk();
+        $new = Transaksi::findOrFail($response->json('transaksi_id'));
+        $this->assertNotSame($old->kode_transaksi, $new->kode_transaksi);
+        $this->assertSame($old->id, $new->menggantikan_id);
+        $this->assertEquals(auth()->id(), $new->diedit_oleh);
+        $this->assertSame('dibatalkan', $old->fresh()->status);
+        $this->assertEquals(90000, $new->total_bayar);
+        $this->assertEquals(1000, get_stok_by_id($this->barang->id));
+        $this->assertSoftDeleted('stok_keluar', ['transaksi_detail_id' => $old->transaksiDetail()->sole()->id]);
+        $this->assertDatabaseCount('stok_keluar', 2);
+        $this->assertEquals(1, Stok_keluar::count());
+        $this->putJson("/kasir/{$old->id}/revision", $payload)->assertUnprocessable();
+        $this->assertEquals(1, Stok_keluar::count());
+    }
+
+    public function test_invalid_sale_replacement_rolls_back_stock_header_and_number(): void
+    {
+        $this->production();
+        $old = $this->sale();
+        $this->putJson("/kasir/{$old->id}/revision", $this->payload($old, 11))->assertUnprocessable();
+        $this->assertSame('aktif', $old->fresh()->status);
+        $this->assertEquals(2000, get_stok_by_id($this->barang->id));
+        $this->assertDatabaseCount('transaksi', 2);
+        $this->assertEquals(0, Stok_keluar::onlyTrashed()->count());
+    }
+
+    public function test_production_can_be_reduced_only_to_remaining_available_stock(): void
+    {
+        $old = $this->production();
+        $this->sale();
+        $this->putJson("/produksi/{$old->id}/revision", $this->payload($old, 7))->assertUnprocessable();
+        $this->assertSame('aktif', $old->fresh()->status);
+        $this->assertEquals(2000, get_stok_by_id($this->barang->id));
+        $this->assertEquals(1, Stok_masuk::count());
+        $this->assertEquals(0, Stok_masuk::onlyTrashed()->count());
+        $this->putJson("/produksi/{$old->id}/revision", $this->payload($old, 9))->assertOk();
+        $this->assertEquals(1000, get_stok_by_id($this->barang->id));
+        $this->assertEquals(1, Stok_masuk::onlyTrashed()->count());
+        $this->assertEquals(1, Stok_masuk::count());
+    }
+
+    public function test_production_cancellation_cannot_remove_consumed_stock(): void
+    {
+        $old = $this->production();
+        $this->sale();
+        $this->putJson("/produksi/delete/{$old->id}", ['konfirmasi_hapus' => \App\Http\Requests\ConfirmTransactionDeletion::PHRASE])->assertUnprocessable();
+        $this->assertSame('aktif', $old->fresh()->status);
+        $this->assertEquals(2000, get_stok_by_id($this->barang->id));
+    }
+
+    public function test_stale_form_is_rejected_even_when_payment_changes_in_same_second(): void
+    {
+        $this->production();
+        $old = $this->sale();
+        $payload = $this->payload($old, 7);
+        $old->update(['customer_bayar' => 100]);
+        $this->putJson("/kasir/{$old->id}/revision", $payload)->assertUnprocessable()->assertJsonValidationErrors('version');
+        $this->assertSame('aktif', $old->fresh()->status);
+    }
+
+    public function test_revision_routes_require_permission_and_correct_transaction_type(): void
+    {
+        $old = $this->production();
+        $this->get("/produksi/{$old->id}/edit")->assertOk()->assertSee('Simpan Perubahan');
+        $this->get("/kasir/{$old->id}/edit")->assertNotFound();
+        $this->actingAs(User::factory()->create());
+        $this->get("/produksi/{$old->id}/edit")->assertForbidden();
+        $this->putJson("/produksi/{$old->id}/revision", $this->payload($old, 11))->assertForbidden();
+    }
+
+    public function test_permission_and_unit_deletion_keep_original_records(): void
+    {
+        $unit = Satuan::create(['nama' => 'test-unit']);
+        $this->delete('/satuan/'.$unit->id)->assertRedirect();
+        $this->assertSoftDeleted('satuan', ['id' => $unit->id]);
+        $this->assertNull(Satuan::find($unit->id));
+        $permission = Permission::create(['name' => 'Custom', 'slug' => 'custom.test']);
+        $this->delete('/permissions/'.$permission->id)->assertRedirect();
+        $this->assertSoftDeleted('permissions', ['id' => $permission->id]);
+        $this->assertNull(Permission::find($permission->id));
+    }
+
+    public function test_production_replacement_can_change_units_without_changing_base_quantity(): void
+    {
+        $old = $this->production();
+        $payload = $this->payload($old, 9000);
+        $payload['items'][0]['satuan'] = 'gram';
+        $this->putJson("/produksi/{$old->id}/revision", $payload)->assertOk();
+        $this->assertEquals(9000, get_stok_by_id($this->barang->id));
+        $this->assertDatabaseHas('transaksi_detail', ['jumlah' => 9000, 'satuan' => 'gram', 'faktor_satuan' => 1]);
+    }
+
+    public function test_sale_replacement_validates_combined_duplicate_item_quantities(): void
+    {
+        $this->production();
+        $old = $this->sale();
+        $payload = $this->payload($old, 6);
+        $extra = $payload['items'][0];
+        unset($extra['detail_id']);
+        $payload['items'][] = $extra;
+        $this->putJson("/kasir/{$old->id}/revision", $payload)->assertUnprocessable();
+        $this->assertEquals(2000, get_stok_by_id($this->barang->id));
+        $this->assertSame('aktif', $old->fresh()->status);
+    }
+
+    public function test_changing_customer_rejects_items_from_previous_customer(): void
+    {
+        $this->production();
+        $old = $this->sale();
+        $payload = $this->payload($old, 8);
+        $payload['customer_id'] = Customer::create(['name' => 'RS'])->id;
+        $this->putJson("/kasir/{$old->id}/revision", $payload)->assertUnprocessable();
+        $this->assertEquals(2000, get_stok_by_id($this->barang->id));
+    }
+
+    public function test_upgrade_migration_keeps_existing_stock_transactions_units_and_permissions(): void
+    {
+        $migration = require database_path('migrations/2026_11_29_000001_add_soft_deletes_and_transaction_revisions.php');
+        $migration->down();
+        // Populate the pre-upgrade schema before applying the additive migration.
+        foreach (['produksi' => ['stok_masuk', 'qty_masuk', 10000], 'penjualan' => ['stok_keluar', 'qty_keluar', 8000]] as $jenis => [$table, $qtyColumn, $qty]) {
+            $id = DB::table('transaksi')->insertGetId(['tanggal' => '2026-11-20', 'kode_transaksi' => 'LEGACY-'.$jenis, 'jenis_transaksi' => $jenis, 'status' => 'aktif']);
+            $detailId = DB::table('transaksi_detail')->insertGetId([
+                'transaksi_id' => $id, 'barang_id' => $this->barang->id, 'jumlah' => $qty,
+                'jumlah_gram' => $qty, 'nama_barang' => 'Nugget', 'satuan' => 'gram', 'kategori_barang' => 'jadi',
+            ]);
+            DB::table($table)->insert(['barang_id' => $this->barang->id, 'transaksi_detail_id' => $detailId, $qtyColumn => $qty]);
+        }
+        $before = [];
+        foreach (['stok_masuk', 'stok_keluar', 'satuan', 'transaksi'] as $table) {
+            $before[$table] = DB::table($table)->orderBy('id')->get()->map(fn ($row) => (array) $row)->all();
+        }
+        $permission = DB::table('permissions')->where('slug', 'kasir.update')->first();
+        $migration->up();
+        foreach ($before as $table => $rows) {
+            foreach ($rows as $row) {
+                $this->assertDatabaseHas($table, $row);
+            }
+        }
+        $this->assertDatabaseHas('permissions', ['id' => $permission->id, 'slug' => 'kasir.update', 'deleted_at' => null]);
+        $this->assertEquals(2000, get_stok_by_id($this->barang->id));
+    }
+}

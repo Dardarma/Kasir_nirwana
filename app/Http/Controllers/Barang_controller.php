@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use Exception;
+use App\Models\Transaksi_detail;
 use Illuminate\Http\Request;
 use App\Models\Barang;
 use App\Models\Satuan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -44,10 +45,9 @@ class Barang_controller extends Controller
 
                 return $barang;
             });
-            Log::info('Barang created:', $barang->toArray());
             return redirect('/barang')->with('success', 'Barang berhasil ditambahkan.');
-        } catch (\Exception $e) {
-            Log::error('Error creating barang:', ['error' => $e->getMessage()]);
+        } catch (Exception $e) {
+            report($e);
             return redirect('/barang')->with('error', 'Gagal menambahkan barang');
         }
     }
@@ -58,7 +58,7 @@ class Barang_controller extends Controller
 
         $barang = Barang::findOrFail($id);
         if (($barang->kategori !== $validated['kategori'] || $barang->satuan !== $validated['satuan'])
-            && \App\Models\Transaksi_detail::where('barang_id', $barang->id)->exists()) {
+            && Transaksi_detail::where('barang_id', $barang->id)->exists()) {
             return back()->withErrors(['satuan' => 'Kategori dan satuan barang yang sudah memiliki transaksi tidak dapat diubah.']);
         }
 
@@ -73,12 +73,11 @@ class Barang_controller extends Controller
                 }
                 $barang->update($validated);
             });
-            Log::info('Barang updated:', $barang->toArray());
             return redirect('/barang')->with('success', 'Barang berhasil diperbarui.');
         } catch (ValidationException $e) {
             throw $e;
-        } catch (\Exception $e) {
-            Log::error('Error updating barang:', ['error' => $e->getMessage()]);
+        } catch (Exception $e) {
+            report($e);
             return redirect('/barang')->with('error', 'Gagal memperbarui barang');
         }
     }
@@ -88,7 +87,7 @@ class Barang_controller extends Controller
         $jadi = $request->input('kategori') === 'jadi';
         $validated = $request->validate([
             'nama_barang' => 'required|string|max:255',
-            'satuan' => 'required|exists:satuan,nama',
+            'satuan' => ['required', Rule::exists('satuan', 'nama')->whereNull('deleted_at')],
             'kategori' => 'required|in:jadi,produksi',
             'sub_kategori' => [
                 $jadi ? 'sometimes' : 'required',
@@ -110,8 +109,8 @@ class Barang_controller extends Controller
                 $barang->update(['status' => 'nonaktif']);
             });
             return redirect('/barang')->with('success', 'Barang berhasil dihapus.');
-        } catch (\Exception $e) {
-            Log::error('Error deleting barang:', ['error' => $e->getMessage()]);
+        } catch (Exception $e) {
+            report($e);
             return redirect('/barang')->with('error', 'Gagal menghapus barang');
         }
     }

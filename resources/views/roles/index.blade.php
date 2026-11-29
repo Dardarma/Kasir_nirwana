@@ -57,7 +57,7 @@
         <div class="card-header d-flex align-items-center">
             <h3 class="card-title">Manajemen Role & Permission</h3>
             <div class="ml-auto d-flex">
-                <form action="{{ route('roles.index') }}" method="GET" class="mr-2">
+                <form action="{{ route('roles.index', [], false) }}" method="GET" class="mr-2">
                     <div class="input-group input-group-sm" style="width: 240px;">
                         <input type="text" name="search" class="form-control" placeholder="Cari role..."
                             value="{{ request('search') }}">
@@ -116,7 +116,7 @@
                                     <i class="fas fa-edit"></i> Edit
                                 </button>
                                 @if ($role->slug !== 'super-admin')
-                                    <form action="{{ route('roles.destroy', $role) }}" method="POST" class="d-inline"
+                                    <form action="{{ route('roles.destroy', $role, false) }}" method="POST" class="d-inline"
                                         onsubmit="return confirm('Hapus role {{ addslashes($role->name) }}?')">
                                         @csrf
                                         @method('DELETE')
@@ -143,7 +143,7 @@
 
     <div class="modal fade" id="create-role" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg">
-            <form action="{{ route('roles.store') }}" method="POST" class="modal-content role-form">
+            <form action="{{ route('roles.store', [], false) }}" method="POST" class="modal-content role-form">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title">Tambah Role</h5>
@@ -163,7 +163,7 @@
     @foreach ($roles as $role)
         <div class="modal fade" id="edit-role-{{ $role->id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-lg">
-                <form action="{{ route('roles.update', $role) }}" method="POST" class="modal-content role-form">
+                <form action="{{ route('roles.update', $role, false) }}" method="POST" class="modal-content role-form">
                     @csrf
                     @method('PUT')
                     <div class="modal-header">

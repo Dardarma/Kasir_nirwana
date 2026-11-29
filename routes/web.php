@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\TransactionRevisionController;
+use App\Http\Controllers\SatuanController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Barang_controller;
 use App\Http\Controllers\ProduksiController;
@@ -25,7 +27,7 @@ Route::middleware('auth')->group(function () {
 Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
 
 Route::get('/', [DashboardController::class, 'index'])->name('home');
-Route::resource('satuan', \App\Http\Controllers\SatuanController::class)
+Route::resource('satuan', SatuanController::class)
     ->parameters(['satuan' => 'satuan'])
     ->only(['index', 'store', 'update', 'destroy'])
     ->middlewareFor('index', 'permission:barang.view')
@@ -55,6 +57,8 @@ Route::redirect('/costumer', '/customers')->middleware('permission:customers.vie
 
 Route::get('/kasir',[KasirController::class, 'index'])->middleware('permission:kasir.view')->name('kasir.index');
 Route::post('/kasir', [KasirController::class, 'store'])->middleware('permission:kasir.create')->name('kasir.store');
+Route::get('/kasir/{id}/edit', [TransactionRevisionController::class, 'edit'])->defaults('jenis', 'penjualan')->middleware('permission:kasir.update')->name('kasir.edit');
+Route::put('/kasir/{id}/revision', [TransactionRevisionController::class, 'update'])->defaults('jenis', 'penjualan')->middleware('permission:kasir.update')->name('kasir.revision');
 Route::get('/kasir/list', [KasirController::class, 'list'])->middleware('permission:kasir.view')->name('kasir.list');
 Route::get('/kasir/{id}/nota', [KasirController::class, 'downloadNota'])->middleware('permission:kasir.view')->name('kasir.nota');
 Route::get('/kasir/{id}/detail', [KasirController::class, 'getDetail'])->middleware('permission:kasir.view');
@@ -78,6 +82,8 @@ Route::put('/pembelian/delete/{id}', [PembelianController::class, 'destroy'])->m
 
 Route::get('/produksi', [ProduksiController::class, 'index'])->middleware('permission:produksi.view');
 Route::post('/produksi', [ProduksiController::class, 'store'])->middleware('permission:produksi.create')->name('produksi.store');
+Route::get('/produksi/{id}/edit', [TransactionRevisionController::class, 'edit'])->defaults('jenis', 'produksi')->middleware('permission:produksi.update')->name('produksi.edit');
+Route::put('/produksi/{id}/revision', [TransactionRevisionController::class, 'update'])->defaults('jenis', 'produksi')->middleware('permission:produksi.update')->name('produksi.revision');
 Route::get('/produksi/list', [ProduksiController::class, 'list'])->middleware('permission:produksi.view')->name('produksi.list');
 Route::get('/produksi/{id}/detail', [ProduksiController::class, 'getDetail'])->middleware('permission:produksi.view');
 Route::put('/produksi/delete/{id}', [ProduksiController::class, 'destroy'])->middleware('permission:produksi.delete')->name('produksi.destroy');

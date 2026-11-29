@@ -74,7 +74,7 @@
             <div class="modal fade" id="delete-satuan-{{ $unit->id }}" tabindex="-1"
                 aria-labelledby="delete-satuan-title-{{ $unit->id }}" aria-hidden="true">
                 <div class="modal-dialog">
-                    <form action="{{ route('satuan.destroy', $unit) }}" method="POST" class="modal-content">
+                    <form action="{{ route('satuan.destroy', $unit, false) }}" method="POST" class="modal-content">
                         @csrf
                         @method('DELETE')
                         <div class="modal-header">

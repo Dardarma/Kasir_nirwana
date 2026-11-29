@@ -106,7 +106,7 @@ class RoleController extends Controller
             'description' => ['nullable', 'string', 'max:500'],
             'is_active' => ['required', 'boolean'],
             'permissions' => ['nullable', 'array'],
-            'permissions.*' => ['integer', 'distinct', 'exists:permissions,id'],
+            'permissions.*' => ['integer', 'distinct', Rule::exists('permissions', 'id')->whereNull('deleted_at')],
         ], [
             'slug.regex' => 'Kode role hanya boleh berisi huruf kecil, angka, titik, dan tanda hubung.',
         ]);
