@@ -18,5 +18,10 @@ class Stok_keluar extends Model
         return $this->belongsTo(Barang::class);
     }
 
+    public function transaksiDetail()
+    {
+        return $this->belongsTo(Transaksi_detail::class);
+    }
+
     
 }

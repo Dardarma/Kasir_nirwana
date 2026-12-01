@@ -89,6 +89,7 @@
                                          data-update-url="{{ route('Barang_update', $item->id, false) }}"
                                          data-nama_barang  ="{{ $item->nama_barang }}"
                                          data-satuan = "{{ $item->satuan }}"
+                                         data-satuan-terikat="{{ ($item->transaksi_detail_exists || $item->sub_barang_exists) ? '1' : '0' }}"
                                          data-kategori = "{{ $item->kategori }}"
                                          data-sub_kategori = "{{ $item->sub_kategori }}"
                                          data-harga = "{{ $item->harga }}"
@@ -150,6 +151,7 @@
 <script>
     const addBarangForm = document.querySelector('#add form');
     const editBarangForm = document.getElementById('edit-form');
+    const konversiSatuan = @json($konversiSatuan);
 
     function updateBarangFields(form) {
         const kategori = form.elements.kategori.value;
@@ -182,6 +184,12 @@
         button.addEventListener('click', () => {
             editBarangForm.reset();
             const data = button.dataset;
+            const dasar = konversiSatuan[data.satuan]?.dasar;
+            Array.from(editBarangForm.elements.satuan.options).forEach(option => {
+                const terkait = data.satuanTerikat !== '1' || option.value === data.satuan
+                    || (dasar && konversiSatuan[option.value]?.dasar === dasar);
+                option.hidden = option.disabled = !terkait;
+            });
             editBarangForm.action = button.dataset.updateUrl;
             ['id', 'nama_barang', 'kategori', 'satuan', 'sub_kategori'].forEach(name => {
                 editBarangForm.elements.namedItem(name).value = data[name];

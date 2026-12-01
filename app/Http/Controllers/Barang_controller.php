@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use Exception;
-use App\Models\Transaksi_detail;
 use Illuminate\Http\Request;
 use App\Models\Barang;
 use App\Models\Satuan;
@@ -26,12 +25,14 @@ class Barang_controller extends Controller
             return $query->where('kategori', $kategori);
         })
         ->where('status','aktif')
+        ->withExists(['transaksi_detail', 'sub_barang'])
         ->paginate($paginate)
         ->withQueryString();
 
         return view('barang.index', [
             'barang' => $barang,
             'satuanList' => Satuan::orderBy('nama')->pluck('nama'),
+            'konversiSatuan' => Satuan::konversiStok(),
         ]);
     }
 
@@ -57,14 +58,25 @@ class Barang_controller extends Controller
         $validated = $this->validateBarang($request);
 
         $barang = Barang::findOrFail($id);
-        if (($barang->kategori !== $validated['kategori'] || $barang->satuan !== $validated['satuan'])
-            && Transaksi_detail::where('barang_id', $barang->id)->exists()) {
-            return back()->withErrors(['satuan' => 'Kategori dan satuan barang yang sudah memiliki transaksi tidak dapat diubah.']);
-        }
-
         try {
             DB::transaction(function () use ($barang, $validated) {
                 $barang = Barang::lockForUpdate()->findOrFail($barang->id);
+                $hasTransactions = $barang->transaksi_detail()->exists();
+                if ($hasTransactions && $barang->kategori !== $validated['kategori']) {
+                    throw ValidationException::withMessages([
+                        'kategori' => 'Kategori barang yang sudah memiliki transaksi tidak dapat diubah.',
+                    ]);
+                }
+                if ($barang->satuan !== $validated['satuan']
+                    && ($hasTransactions || $barang->sub_barang()->exists())) {
+                    [$dasarLama] = Satuan::dasarStok($barang->satuan);
+                    [$dasarBaru] = Satuan::dasarStok($validated['satuan']);
+                    if ($dasarLama !== $dasarBaru) {
+                        throw ValidationException::withMessages([
+                            'satuan' => 'Pilih satuan terkait dengan satuan dasar yang sama. Barang sudah memiliki transaksi atau sub barang.',
+                        ]);
+                    }
+                }
                 if ($barang->isNonStok() !== ($validated['sub_kategori'] === Barang::NON_STOK)
                     && ($barang->sub_barang()->exists() || $barang->transaksi_detail()->exists())) {
                     throw ValidationException::withMessages([

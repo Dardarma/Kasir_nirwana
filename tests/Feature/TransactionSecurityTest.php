@@ -84,7 +84,7 @@ class TransactionSecurityTest extends TestCase
 
         $this->assertDatabaseHas('transaksi_detail', [
             'transaksi_id' => $transaksi->id,
-            'jumlah_gram' => 150,
+            'jumlah_satuan_terkecil' => 150,
             'satuan_stok' => 'gram',
             'faktor_satuan' => 1000,
         ]);
@@ -159,7 +159,7 @@ class TransactionSecurityTest extends TestCase
 
         $item = $this->item('1', 'pcs(250g)') + [
             'sub_barang_id' => $subBarang->id,
-            'jumlah_gram' => 250,
+            'jumlah_satuan_terkecil' => 250,
         ];
         $item['harga'] = 1;
         $this->postJson(route('kasir.store'), $this->payload([$item]) + ['customer_id' => $customer->id])
@@ -236,7 +236,7 @@ class TransactionSecurityTest extends TestCase
             'barang_id' => $barang->id,
             'harga_satuan' => 20000,
             'subtotal' => 20000,
-            'jumlah_gram' => 0,
+            'jumlah_satuan_terkecil' => 0,
             'satuan_stok' => null,
         ]);
         $this->assertDatabaseCount('stok_keluar', 0);
@@ -248,6 +248,72 @@ class TransactionSecurityTest extends TestCase
         $user = User::factory()->create();
         $user->roles()->attach(Role::where('slug', 'super-admin')->sole());
         $this->actingAs($user);
+    }
+
+    public function test_related_master_unit_change_preserves_snapshots_and_stock(): void
+    {
+        $this->signInAsSuperAdmin();
+        $this->purchaseStock();
+        $stock = \App\Models\Stok_masuk::sole();
+        $snapshot = $stock->transaksiDetail->getAttributes();
+
+        $this->put(route('Barang_update', $this->barang->id), [
+            'nama_barang' => 'Tepung Baru', 'kategori' => 'produksi',
+            'sub_kategori' => 'bahan_baku', 'satuan' => 'pcs(250g)',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('pcs(250g)', $this->barang->fresh()->satuan);
+        $this->assertEquals($snapshot, $stock->fresh()->transaksiDetail->getAttributes());
+        $this->assertEquals(1250, get_stok_by_id($this->barang->id));
+        $this->postJson(route('pemakaian.store'), $this->payload([$this->item('2', 'pcs(250g)')]))->assertOk();
+        $outgoing = \App\Models\Stok_keluar::sole();
+        $this->assertEquals(500, $outgoing->qty_keluar);
+        $this->assertSame('gram', $outgoing->transaksiDetail->satuan_stok);
+        $this->assertSame('pcs(250g)', $outgoing->transaksiDetail->satuan);
+        $this->assertEquals(750, get_stok_by_id($this->barang->id));
+    }
+
+    public function test_unrelated_master_unit_and_category_changes_are_rejected_after_transactions(): void
+    {
+        $this->signInAsSuperAdmin();
+        $this->purchaseStock();
+        $data = ['nama_barang' => 'Tepung', 'kategori' => 'produksi', 'sub_kategori' => 'bahan_baku', 'satuan' => 'liter'];
+        $this->putJson(route('Barang_update', $this->barang->id), $data)->assertUnprocessable()->assertJsonValidationErrors('satuan');
+        $this->putJson(route('Barang_update', $this->barang->id), array_replace($data, [
+            'kategori' => 'jadi', 'sub_kategori' => 'barang_jadi', 'satuan' => 'kg',
+        ]))->assertUnprocessable()->assertJsonValidationErrors('kategori');
+        $this->assertSame('kg', $this->barang->fresh()->satuan);
+        $this->assertEquals(1250, get_stok_by_id($this->barang->id));
+    }
+
+    public function test_unit_used_only_by_history_cannot_be_redefined_or_deleted(): void
+    {
+        $this->signInAsSuperAdmin();
+        $this->purchaseStock();
+        $this->barang->update(['satuan' => 'pcs(250g)']);
+        $unit = \App\Models\Satuan::where('nama', 'kg')->sole();
+        $this->putJson(route('satuan.update', $unit), [
+            'nama' => 'kg', 'parent_id' => $unit->parent_id, 'faktor' => 2000,
+        ])->assertUnprocessable()->assertJsonValidationErrors('nama');
+        $this->deleteJson(route('satuan.destroy', $unit))->assertUnprocessable()->assertJsonValidationErrors('nama');
+        $this->assertEquals(1000, $unit->fresh()->faktor);
+    }
+
+    public function test_unused_item_can_change_base_but_existing_sub_item_keeps_its_base(): void
+    {
+        $this->signInAsSuperAdmin();
+        $data = ['nama_barang' => 'Tepung', 'kategori' => 'produksi', 'sub_kategori' => 'bahan_baku', 'satuan' => 'liter'];
+        $this->putJson(route('Barang_update', $this->barang->id), $data)->assertSessionHasNoErrors();
+        $this->assertSame('liter', $this->barang->fresh()->satuan);
+
+        $customer = Customer::create(['name' => 'Umum', 'status' => 'aktif']);
+        sub_barang::create([
+            'barang_id' => $this->barang->id, 'customer_id' => $customer->id,
+            'sub_nama' => 'Tepung Umum', 'satuan' => 'liter', 'satuan_terkecil' => 'ml', 'harga' => 1000,
+        ]);
+        $this->putJson(route('Barang_update', $this->barang->id), array_replace($data, ['satuan' => 'kg']))
+            ->assertUnprocessable()->assertJsonValidationErrors('satuan');
+        $this->get('/barang')->assertOk()->assertSee('data-satuan-terikat="1"', false);
     }
 
     private function purchaseStock(): void

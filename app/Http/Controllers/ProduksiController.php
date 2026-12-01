@@ -52,7 +52,7 @@ class ProduksiController extends Controller
                 $base = $conversions[$barang->satuan]['dasar'] ?? null;
                 if ($original) {
                     $base = $original->satuan_stok ?? $base;
-                    $factor = $original->faktor_satuan ?? ($original->jumlah > 0 ? $original->jumlah_gram / $original->jumlah : 0);
+                    $factor = $original->faktor_satuan ?? ($original->jumlah > 0 ? $original->jumlah_satuan_terkecil / $original->jumlah : 0);
                     $conversion = ['dasar' => $base, 'faktor' => $factor];
                 }
                 if (! $conversion || $conversion['dasar'] !== $base) {
@@ -60,12 +60,12 @@ class ProduksiController extends Controller
                 }
                 $factor = $conversion['faktor'];
                 $item['satuan_stok'] = $base;
-                $grams = round($item['jumlah'] * ($factor ?? 0), 2);
-                if ($grams <= 0 || $grams >= 1e14) {
+                $jumlahSatuanTerkecil = round($item['jumlah'] * ($factor ?? 0), 2);
+                if ($jumlahSatuanTerkecil <= 0 || $jumlahSatuanTerkecil >= 1e14) {
                     throw ValidationException::withMessages(['items' => 'Satuan atau hasil konversi ke satuan dasar tidak valid.']);
                 }
                 $item['faktor'] = $factor;
-                $item['jumlah_gram'] = $grams;
+                $item['jumlah_satuan_terkecil'] = $jumlahSatuanTerkecil;
                 $item['nama_barang'] = $barang->nama_barang;
             }
             unset($item);
@@ -81,13 +81,13 @@ class ProduksiController extends Controller
 
                 foreach ($items as $item){
 
-                    $jumlah_gram = $item['jumlah_gram'];
+                    $jumlah_satuan_terkecil = $item['jumlah_satuan_terkecil'];
 
                     $transaksi_detail =Transaksi_detail::create([
                         'transaksi_id' => $transaksi->id,
                         'barang_id' => $item['barang_id'],
                         'jumlah' => $item['jumlah'],
-                        'jumlah_gram' => $jumlah_gram,
+                        'jumlah_satuan_terkecil' => $jumlah_satuan_terkecil,
                         'faktor_satuan' => $item['faktor'],
                         'satuan_stok' => $item['satuan_stok'],
                         'satuan' => $item['satuan'],
@@ -98,7 +98,7 @@ class ProduksiController extends Controller
                     Stok_masuk::create([
                         'barang_id' => $item['barang_id'],
                         'transaksi_detail_id' => $transaksi_detail->id,
-                        'qty_masuk' => $jumlah_gram,
+                        'qty_masuk' => $jumlah_satuan_terkecil,
                     ]);
                 }
 

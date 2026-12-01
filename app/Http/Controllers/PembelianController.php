@@ -87,7 +87,7 @@ class PembelianController extends Controller
               'transaksi_id' => $transaksi->id,
               'barang_id' => $item['barang_id'],
               'jumlah' => $item['jumlah'],
-              'jumlah_gram' => $jumlahStok,
+              'jumlah_satuan_terkecil' => $jumlahStok,
               'satuan' => $item['satuan'],
                     'satuan_stok' => $satuanStok,
                     'faktor_satuan' => $factor,

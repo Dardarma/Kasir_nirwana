@@ -79,7 +79,7 @@ class DashboardController extends Controller
             ->where('transaksi_detail.status', 'aktif')
             ->select('transaksi_detail.nama_barang')
             ->selectRaw('transaksi_detail.satuan_stok AS satuan')
-            ->selectRaw('SUM(transaksi_detail.jumlah_gram) AS jumlah')
+            ->selectRaw('SUM(transaksi_detail.jumlah_satuan_terkecil) AS jumlah')
             ->groupBy('transaksi_detail.nama_barang', 'transaksi_detail.satuan_stok')
             ->orderBy('transaksi_detail.nama_barang')
             ->orderBy('satuan')

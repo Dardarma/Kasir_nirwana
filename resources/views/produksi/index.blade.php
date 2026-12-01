@@ -140,12 +140,12 @@
             var newRow = document.createElement('tr');
             newRow.setAttribute('data-id', itemCounter);
             const konversi = faktorProduksi[satuan];
-            const jumlahGram = Number((jumlah * konversi?.faktor).toFixed(2));
-            if (!satuan || !Number.isFinite(jumlahGram) || jumlahGram <= 0 || jumlahGram >= 1e14) {
+            const jumlahSatuanTerkecil = Number((jumlah * konversi?.faktor).toFixed(2));
+            if (!satuan || !Number.isFinite(jumlahSatuanTerkecil) || jumlahSatuanTerkecil <= 0 || jumlahSatuanTerkecil >= 1e14) {
                 alert('Pilih satuan dengan faktor konversi yang valid.');
                 return;
             }
-            newRow.dataset.jumlah = jumlahGram;
+            newRow.dataset.jumlah = jumlahSatuanTerkecil;
             newRow.dataset.satuanStok = konversi.dasar;
 
             newRow.innerHTML = `
@@ -154,7 +154,7 @@
                 <td>${formatJumlah(jumlah)}</td>
                 <td>${escapeHtmlText(satuan)}${satuan !== konversi.dasar ? ' @ ' + formatJumlah(konversi.faktor) + ' ' + escapeHtmlText(konversi.dasar) : ''}</td>
                 <td>
-                    <button class="btn btn-danger btn-sm btn-hapus" data-jumlah="${jumlahGram}" data-id="${barangId}">Hapus</button>
+                    <button class="btn btn-danger btn-sm btn-hapus" data-jumlah="${jumlahSatuanTerkecil}" data-id="${barangId}">Hapus</button>
                 </td>
             `;
 

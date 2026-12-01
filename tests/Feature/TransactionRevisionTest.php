@@ -28,6 +28,23 @@ class TransactionRevisionTest extends TestCase
         $this->sub = sub_barang::create(['barang_id' => $this->barang->id, 'customer_id' => $this->customer->id, 'sub_nama' => 'Nugget Umum', 'satuan' => 'kg', 'satuan_terkecil' => 'gram', 'harga' => 10000]);
     }
 
+    public function test_quantity_column_rename_preserves_existing_transactions_and_stock(): void
+    {
+        $transaction = $this->production();
+        $detail = $transaction->transaksiDetail()->sole();
+        $beforeDetail = (array) DB::table('transaksi_detail')->where('id', $detail->id)->first();
+        $beforeStock = DB::table('stok_masuk')->get()->map(fn ($row) => (array) $row)->all();
+        $migration = require database_path('migrations/2026_11_30_000001_rename_jumlah_gram_in_transaksi_detail.php');
+
+        $migration->down();
+        $this->assertEquals($beforeDetail['jumlah_satuan_terkecil'], DB::table('transaksi_detail')->where('id', $detail->id)->value('jumlah_gram'));
+        $migration->up();
+
+        $this->assertEquals($beforeDetail, (array) DB::table('transaksi_detail')->where('id', $detail->id)->first());
+        $this->assertEquals($beforeStock, DB::table('stok_masuk')->get()->map(fn ($row) => (array) $row)->all());
+        $this->assertDatabaseHas('transaksi', ['id' => $transaction->id, 'status' => 'aktif']);
+    }
+
     private function production(float $qty = 10): Transaksi
     {
         $this->postJson('/produksi', ['tanggal' => '2026-11-20', 'items' => [[
@@ -188,7 +205,7 @@ class TransactionRevisionTest extends TestCase
             $id = DB::table('transaksi')->insertGetId(['tanggal' => '2026-11-20', 'kode_transaksi' => 'LEGACY-'.$jenis, 'jenis_transaksi' => $jenis, 'status' => 'aktif']);
             $detailId = DB::table('transaksi_detail')->insertGetId([
                 'transaksi_id' => $id, 'barang_id' => $this->barang->id, 'jumlah' => $qty,
-                'jumlah_gram' => $qty, 'nama_barang' => 'Nugget', 'satuan' => 'gram', 'kategori_barang' => 'jadi',
+                'jumlah_satuan_terkecil' => $qty, 'nama_barang' => 'Nugget', 'satuan' => 'gram', 'kategori_barang' => 'jadi',
             ]);
             DB::table($table)->insert(['barang_id' => $this->barang->id, 'transaksi_detail_id' => $detailId, $qtyColumn => $qty]);
         }

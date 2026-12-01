@@ -132,7 +132,7 @@ class ControllerPemakaian extends Controller
                         'transaksi_id' => $transaksi->id,
                         'barang_id' => $item['barang_id'],
                         'jumlah' => $item['jumlah'],
-                        'jumlah_gram' => $item['jumlah_stok'],
+                        'jumlah_satuan_terkecil' => $item['jumlah_stok'],
                         'satuan' => $item['satuan'],
                         'satuan_stok' => $item['satuan_stok'],
                         'faktor_satuan' => $item['faktor'],

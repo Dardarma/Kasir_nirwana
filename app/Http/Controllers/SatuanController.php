@@ -83,6 +83,7 @@ class SatuanController extends Controller
     private function isUsed(Satuan $unit): bool
     {
         return DB::table('barang')->where('satuan', $unit->nama)->exists()
-            || DB::table('sub_barang')->where('satuan', $unit->nama)->orWhere('satuan_terkecil', $unit->nama)->exists();
+            || DB::table('sub_barang')->where('satuan', $unit->nama)->orWhere('satuan_terkecil', $unit->nama)->exists()
+            || DB::table('transaksi_detail')->where('satuan', $unit->nama)->orWhere('satuan_stok', $unit->nama)->exists();
     }
 }

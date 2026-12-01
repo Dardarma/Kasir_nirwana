@@ -132,7 +132,7 @@
                             <input type="number" class="form-control" name="jumlah" id="jumlah" oninput="updateSubTotal()"
                                 min="0.01" required step="0.01">
                             <input type="hidden" id="gramasi" name="gramasi">
-                            <input type="hidden" id="jumlah_gram" name="jumlah_gram">
+                            <input type="hidden" id="jumlah_satuan_terkecil" name="jumlah_satuan_terkecil">
                             <small class="text-muted" id="stok-info">Pilih barang untuk melihat stok</small>
                         </div>
                     </div>
@@ -326,14 +326,14 @@
             var hargaInput = document.getElementById('harga');
             var jumlahInput = document.querySelector('input[name="jumlah"]');
             var subTotalInput = document.getElementById('sub_total');
-            var jumlahGramInput = document.getElementById('jumlah_gram');
+            var jumlahSatuanTerkecilInput = document.getElementById('jumlah_satuan_terkecil');
             var gramasi = document.querySelector('input[name="gramasi"]');
 
             var harga = parseFloat(hargaInput.value) || 0;
             var jumlah = parseFloat(jumlahInput.value) || 0;
             var gramasi = parseFloat(gramasi.value) || 0;
 
-            var jumlah_gram = gramasi * jumlah;
+            var jumlah_satuan_terkecil = gramasi * jumlah;
 
             // Validasi jumlah tidak melebihi stok
             if (jumlah > currentStok && currentStok > 0) {
@@ -346,7 +346,7 @@
 
             // Format sub total dengan rupiah
             subTotalInput.value = subTotal > 0 ? `Rp ${formatRupiah(subTotal)}` : '';
-            jumlahGramInput.value = jumlah_gram > 0 ? jumlah_gram : '';
+            jumlahSatuanTerkecilInput.value = jumlah_satuan_terkecil > 0 ? jumlah_satuan_terkecil : '';
         }
 
         function tambahItem() {
@@ -361,7 +361,7 @@
             var hargaInput = document.getElementById('harga');
             var satuan = document.getElementById('satuan').value;
             var barangId = document.getElementById('barang_id').value;
-            var jumlahGram = document.getElementById('jumlah_gram').value;
+            var jumlahSatuanTerkecil = document.getElementById('jumlah_satuan_terkecil').value;
 
             var jumlah = parseFloat(jumlahInput.value) || 0;
             var harga = parseFloat(hargaInput.value) || 0;
@@ -439,7 +439,7 @@
                 satuan: satuan,
                 harga: harga,
                 sub_total: subTotal,
-                jumlah_gram: nonStok ? 0 : jumlahGram
+                jumlah_satuan_terkecil: nonStok ? 0 : jumlahSatuanTerkecil
             });
 
             // Increment counter
@@ -529,7 +529,7 @@
             document.getElementById('satuan').value = '';
             document.getElementById('sub_total').value = '';
             document.getElementById('barang_id').value = '';
-            document.getElementById('jumlah_gram').value = '';
+            document.getElementById('jumlah_satuan_terkecil').value = '';
             document.getElementById('gramasi').value = '';
 
             // Reset stok info

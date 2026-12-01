@@ -102,7 +102,7 @@ class KasirController extends Controller
                             'satuan' => $subBarang->satuan,
                             'harga' => $harga,
                             'sub_total' => $subtotal,
-                            'jumlah_gram' => 0,
+                            'jumlah_satuan_terkecil' => 0,
                             'faktor_satuan' => null,
                             'satuan_stok' => null,
                         ]);
@@ -117,7 +117,7 @@ class KasirController extends Controller
                     $satuanJual = $subBarang->satuan;
                     $hargaJual = $subBarang->harga;
                     if ($original) {
-                        $factor = $original->faktor_satuan ?? ($original->jumlah > 0 ? $original->jumlah_gram / $original->jumlah : 0);
+                        $factor = $original->faktor_satuan ?? ($original->jumlah > 0 ? $original->jumlah_satuan_terkecil / $original->jumlah : 0);
                         $base = $original->satuan_stok ?? $base;
                         $satuanJual = $original->satuan;
                         $hargaJual = $original->harga_satuan;
@@ -129,14 +129,14 @@ class KasirController extends Controller
                         ], 400);
                     }
 
-                    $jumlahGram = round($item['jumlah'] * $factor, 2);
-                    if ($jumlahGram <= 0 || $jumlahGram >= 1e14) {
+                    $jumlahSatuanTerkecil = round($item['jumlah'] * $factor, 2);
+                    if ($jumlahSatuanTerkecil <= 0 || $jumlahSatuanTerkecil >= 1e14) {
                         return response()->json(['status' => 'error', 'message' => 'Jumlah penjualan tidak valid.'], 422);
                     }
                     $items[$index]['satuan'] = $satuanJual;
                     $items[$index]['faktor_satuan'] = $factor;
                     $items[$index]['satuan_stok'] = $base;
-                    $items[$index]['jumlah_gram'] = $jumlahGram;
+                    $items[$index]['jumlah_satuan_terkecil'] = $jumlahSatuanTerkecil;
                     $items[$index]['harga'] = $hargaJual;
                     $items[$index]['sub_total'] = (int) round($item['jumlah'] * $hargaJual);
                     $total += $items[$index]['sub_total'];
@@ -146,7 +146,7 @@ class KasirController extends Controller
                     $stok_keluar = DB::table('stok_keluar')->whereNull('deleted_at')->where('barang_id', $item['barang_id'])->sum('qty_keluar');
                     $stok_tersedia = round($stok_masuk - $stok_keluar - ($stokTerpakai[$barang->id] ?? 0), 2);
 
-                    if ($stok_tersedia < $jumlahGram) {
+                    if ($stok_tersedia < $jumlahSatuanTerkecil) {
                         $stokDalamSatuanJual = format_jumlah($stok_tersedia / $factor);
                         $jumlahDiminta = format_jumlah($item['jumlah']);
 
@@ -155,7 +155,7 @@ class KasirController extends Controller
                             'message' => "Stok tidak mencukupi untuk barang {$barang->nama_barang}. Stok tersedia: {$stokDalamSatuanJual} {$subBarang->satuan}, diminta: {$jumlahDiminta} {$subBarang->satuan}"
                         ], 400);
                     }
-                    $stokTerpakai[$barang->id] = ($stokTerpakai[$barang->id] ?? 0) + $jumlahGram;
+                    $stokTerpakai[$barang->id] = ($stokTerpakai[$barang->id] ?? 0) + $jumlahSatuanTerkecil;
                 }
 
                 $statusPembayaran = $customerBayar >= $total ? 'lunas' : 'belum_lunas';
@@ -177,7 +177,7 @@ class KasirController extends Controller
                 ]);
 
                 foreach ($items as $item) {
-                    $jumlahGram = $item['jumlah_gram'];
+                    $jumlahSatuanTerkecil = $item['jumlah_satuan_terkecil'];
                     $transaksi_detail = Transaksi_detail::create([
                         'transaksi_id' => $transaksi->id,
                         'barang_id' => $item['barang_id'],
@@ -188,16 +188,16 @@ class KasirController extends Controller
                         'subtotal' => $item['sub_total'],
                         'kategori_barang' => 'jadi',
                         'sub_barang_id' => $item['sub_barang_id'],
-                        'jumlah_gram' => $jumlahGram,
+                        'jumlah_satuan_terkecil' => $jumlahSatuanTerkecil,
                         'faktor_satuan' => $item['faktor_satuan'],
                         'satuan_stok' => $item['satuan_stok'],
                     ]);
 
-                    if ($jumlahGram > 0) {
+                    if ($jumlahSatuanTerkecil > 0) {
                         Stok_keluar::create([
                             'barang_id' => $item['barang_id'],
                             'transaksi_detail_id' => $transaksi_detail->id,
-                            'qty_keluar' => $jumlahGram,
+                            'qty_keluar' => $jumlahSatuanTerkecil,
                         ]);
                     }
                 }
