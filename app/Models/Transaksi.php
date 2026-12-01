@@ -18,32 +18,34 @@ class Transaksi extends Model
 
     public static function generateCode(string $prefix): string
     {
-        if ($prefix === 'AS') {
+        if (in_array($prefix, ['AS', 'PROD'], true)) {
+            $table = $prefix === 'AS' ? 'kasir_code_sequences' : 'produksi_code_sequences';
+            $label = $prefix === 'AS' ? 'kasir' : 'produksi';
             $today = now();
             $date = $today->toDateString();
             $codeDate = $today->format('Ymd');
 
-            return DB::transaction(function () use ($date, $codeDate) {
-                DB::table('kasir_code_sequences')->insertOrIgnore([
+            return DB::transaction(function () use ($date, $codeDate, $prefix, $table, $label) {
+                DB::table($table)->insertOrIgnore([
                     'tanggal' => $date,
                     'last_number' => 0,
                 ]);
 
-                $sequence = DB::table('kasir_code_sequences')
+                $sequence = DB::table($table)
                     ->where('tanggal', $date)
                     ->lockForUpdate()
                     ->first();
                 $nextNumber = (int) $sequence->last_number + 1;
 
                 if ($nextNumber > 999) {
-                    throw new RuntimeException('Nomor transaksi kasir hari ini sudah mencapai batas 999.');
+                    throw new RuntimeException("Nomor transaksi {$label} hari ini sudah mencapai batas 999.");
                 }
 
-                DB::table('kasir_code_sequences')
+                DB::table($table)
                     ->where('tanggal', $date)
                     ->update(['last_number' => $nextNumber]);
 
-                return 'AS' . $codeDate . str_pad((string) $nextNumber, 3, '0', STR_PAD_LEFT);
+                return $prefix . $codeDate . str_pad((string) $nextNumber, 3, '0', STR_PAD_LEFT);
             });
         }
 
