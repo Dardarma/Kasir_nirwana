@@ -64,19 +64,22 @@ class ControllerPemakaian extends Controller
                 'tanggal' => 'required|date',
                 'items' => 'required|array',
                 'items.*.barang_id' => 'required|exists:barang,id',
+                'items.*.detail_id' => 'nullable|integer',
                 'items.*.nama_barang' => 'required|string|max:255',
                 'items.*.jumlah' => 'required|numeric|min:0.01|decimal:0,2|max:999999999',
                 'items.*.satuan' => ['required', Rule::exists('satuan', 'nama')->whereNull('deleted_at')],
             ], ['items.*.jumlah.decimal' => 'Jumlah maksimal dua angka desimal. Pilih satuan yang lebih kecil bila diperlukan.', 'items.*.jumlah.min' => 'Jumlah minimal 0,01. Pilih satuan yang lebih kecil bila diperlukan.']);
 
             // create kode transaksi
-            $kode_transaksi = Transaksi::generateCode('PAKAI');
+            $kode_transaksi = null;
 
-            DB::transaction(function () use ($validated, $kode_transaksi) {
+            $transaksi = DB::transaction(function () use ($request, $validated, &$kode_transaksi) {
+                $kode_transaksi = Transaksi::generateCode('PAKAI');
                 $barangIds = collect($validated['items'])->pluck('barang_id')->unique();
                 $barangTerkunci = Barang::whereIn('id', $barangIds)
                     ->where('kategori', 'produksi')
-                    ->where('status', 'aktif')
+                    ->where(fn ($query) => $query->where('status', 'aktif')
+                        ->orWhereIn('id', $request->attributes->get('revision_details', collect())->pluck('barang_id')))
                     ->whereNotIn('sub_kategori', ['penolong/alat', 'produk_jadi'])
                     ->orderBy('id')
                     ->lockForUpdate()
@@ -94,6 +97,13 @@ class ControllerPemakaian extends Controller
                     [$satuanStok, $factor] = Satuan::dasarStok($item['satuan']);
                     if ($satuanStok !== Satuan::dasarStok($barang->satuan)[0]) {
                         throw ValidationException::withMessages(['items' => 'Pilih satuan yang memiliki satuan dasar sama dengan barang.']);
+                    }
+                    $original = $request->attributes->get('revision_details', collect())->get($item['detail_id'] ?? null);
+                    if ($original && $original->barang_id == $item['barang_id'] && $original->satuan === $item['satuan']) {
+                        $satuanStok = $original->satuan_stok ?? $satuanStok;
+                        $factor = $original->faktor_satuan ?? $factor;
+                    } elseif ($barang->status !== 'aktif') {
+                        throw ValidationException::withMessages(['items' => 'Barang nonaktif hanya dapat digunakan untuk item asal.']);
                     }
                     $jumlahStok = round($item['jumlah'] * $factor, 2);
                     if ($jumlahStok <= 0 || $jumlahStok >= 1e14) {
@@ -150,11 +160,13 @@ class ControllerPemakaian extends Controller
                     ]);
                 }
 
+                return $transaksi;
             });
 
             return response()->json([
                 'status' => 'success',
                 'message' => 'Pemakaian berhasil disimpan',
+                'transaksi_id' => $transaksi->id,
                 'kode_transaksi' => $kode_transaksi,
                 'total_items' => count($request->items)
             ]);

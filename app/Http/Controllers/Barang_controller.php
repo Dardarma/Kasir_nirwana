@@ -103,7 +103,7 @@ class Barang_controller extends Controller
             'kategori' => 'required|in:jadi,produksi',
             'sub_kategori' => [
                 $jadi ? 'sometimes' : 'required',
-                Rule::in($jadi ? ['barang_jadi', Barang::NON_STOK] : ['bahan_baku', 'penolong/alat', 'produk_jadi']),
+                Rule::in($jadi ? ['barang_jadi', Barang::NON_STOK] : ['bahan_baku', 'penolong/alat', 'produk_jadi', Barang::SETENGAH_JADI]),
             ],
         ]);
 

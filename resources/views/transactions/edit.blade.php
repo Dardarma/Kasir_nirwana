@@ -42,9 +42,10 @@
 @endsection
 
 @section('content')
+@php($hasPayment = in_array($module, ['kasir', 'pembelian']))
 <div class="container-fluid revision-page">
     <div class="card">
-        <div class="card-header"><h3 class="card-title">Edit {{ $module === 'kasir' ? 'Penjualan' : 'Produksi' }} — {{ $transaksi->kode_transaksi }}</h3></div>
+        <div class="card-header"><h3 class="card-title">Edit {{ $module === 'kasir' ? 'Penjualan' : ucfirst($module) }} — {{ $transaksi->kode_transaksi }}</h3></div>
         <div class="card-body">
             <div id="edit-errors" class="alert alert-danger" role="alert" hidden></div>
             <p class="text-muted revision-notice">Setelah disimpan, transaksi mendapatkan nomor baru. Riwayat nomor sebelumnya tetap tersimpan.</p>
@@ -69,6 +70,8 @@
                     <div class="form-group col-md-4"><label for="customer_id">Customer</label><select class="form-control" name="customer_id" id="customer_id" required>
                         @foreach ($customers as $customer)<option value="{{ $customer->id }}" @selected($customer->id === $transaksi->customer_id)>{{ $customer->name }}</option>@endforeach
                     </select></div>
+                    @endif
+                    @if ($hasPayment)
                     <div class="form-group col-md-4"><label for="metode_pembayaran">Metode pembayaran</label><select class="form-control" name="metode_pembayaran" id="metode_pembayaran" required>
                         @foreach (['tunai', 'transfer', 'qris'] as $method)<option @selected($method === $transaksi->metode_pembayaran) value="{{ $method }}">{{ strtoupper($method) }}</option>@endforeach
                     </select></div>
@@ -82,16 +85,16 @@
                 <div class="table-responsive"><table class="table table-bordered revision-table {{ $module === 'produksi' ? 'revision-table-production' : '' }}">
                     <colgroup>
                         <col><col class="col-quantity"><col class="col-unit">
-                        @if ($module === 'kasir')<col class="col-price"><col class="col-subtotal">@endif
+                        @if ($hasPayment)<col class="col-price"><col class="col-subtotal">@endif
                         <col class="col-action">
                     </colgroup>
-                    <thead><tr><th scope="col">Barang</th><th scope="col">Jumlah</th><th scope="col">Satuan</th>@if ($module === 'kasir')<th scope="col">Harga satuan</th><th scope="col" class="text-right">Subtotal</th>@endif<th scope="col">Aksi</th></tr></thead>
+                    <thead><tr><th scope="col">Barang</th><th scope="col">Jumlah</th><th scope="col">Satuan</th>@if ($hasPayment)<th scope="col">Harga satuan</th><th scope="col" class="text-right">Subtotal</th>@endif<th scope="col">Aksi</th></tr></thead>
                     <tbody id="revision-items"></tbody>
                 </table></div>
                 </section>
-                @if ($module === 'kasir')
+                @if ($hasPayment)
                 <div class="revision-payment">
-                <div class="revision-total"><span>Total penjualan</span><strong id="revision-total" aria-live="polite"></strong></div>
+                <div class="revision-total"><span>Total transaksi</span><strong id="revision-total" aria-live="polite"></strong></div>
                 <div class="form-group"><label for="customer_bayar">Jumlah dibayar</label><input class="form-control" id="customer_bayar" name="customer_bayar" type="number" min="0" step="1" value="{{ $transaksi->customer_bayar }}" required><small class="form-text text-muted">Jika total berubah, periksa jumlah dibayar dan selisih pembayaran dengan customer.</small></div>
                 </div>
                 @endif
@@ -108,6 +111,7 @@
 @section('script')
 <script>
 document.addEventListener('DOMContentLoaded', () => {
+    const hasPayment = @json($hasPayment);
     const isKasir = @json($module === 'kasir');
     const original = @json($transaksi->transaksiDetail);
     const catalog = @json($module === 'kasir' ? $subBarang : $barang);
@@ -127,12 +131,12 @@ document.addEventListener('DOMContentLoaded', () => {
     function recalculate() {
         let total = 0;
         body.querySelectorAll('tr').forEach(row => {
-            if (!isKasir) return;
+            if (!hasPayment) return;
             const subtotal = Math.round(Number(row.querySelector('[data-qty]').value) * Number(row.querySelector('[data-price]').value));
             row.querySelector('[data-subtotal]').textContent = money(subtotal);
             total += subtotal;
         });
-        if (isKasir) document.getElementById('revision-total').textContent = money(total);
+        if (hasPayment) document.getElementById('revision-total').textContent = money(total);
     }
     function addRow(old = null) {
         const index = counter++;
@@ -162,10 +166,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const unit = isKasir ? element('span', {}, old?.satuan ?? '') : element('select', {class: 'form-control', required: '', name: `${prefix}[satuan]`});
         unitCell.append(unit); row.append(unitCell);
         let price;
-        if (isKasir) {
+        if (hasPayment) {
             const priceCell = element('td');
             price = element('input', {class: 'form-control', type: 'number', min: '0', step: '1', required: '', name: `${prefix}[harga]`, value: old?.harga_satuan ?? 0, 'data-price': ''});
-            price.readOnly = true;
+            price.readOnly = isKasir;
             priceCell.append(price); row.append(priceCell);
             const subCell = element('td', {'data-subtotal': ''}); row.append(subCell);
         }
@@ -188,7 +192,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (![...unit.options].some(option => option.value === old.satuan)) unit.append(element('option', {value: old.satuan}, old.satuan));
                     unit.value = old.satuan;
                 }
+                if (!(initial && old)) unit.value = selected?.satuan ?? '';
                 name.value = initial && old ? old.nama_barang : selected?.nama_barang ?? '';
+                if (hasPayment) price.value = initial && old ? old.harga_satuan : selected?.harga ?? 0;
             }
             recalculate();
         }

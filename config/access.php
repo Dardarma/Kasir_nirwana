@@ -45,6 +45,7 @@ return [
 
         'pemakaian.view' => ['name' => 'Lihat Pemakaian', 'description' => 'Membuka pemakaian barang dan melihat riwayatnya.'],
         'pemakaian.create' => ['name' => 'Buat Pemakaian', 'description' => 'Menyimpan pemakaian barang baru.'],
+        'pemakaian.update' => ['name' => 'Edit Pemakaian', 'description' => 'Mengoreksi transaksi pemakaian dengan riwayat revisi.'],
         'pemakaian.delete' => ['name' => 'Hapus Pemakaian', 'description' => 'Membatalkan atau menghapus transaksi pemakaian.'],
 
         'reports.view' => ['name' => 'Lihat Menu Laporan', 'description' => 'Membuka halaman pilihan laporan.'],

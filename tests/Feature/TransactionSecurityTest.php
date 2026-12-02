@@ -316,6 +316,73 @@ class TransactionSecurityTest extends TestCase
         $this->get('/barang')->assertOk()->assertSee('data-satuan-terikat="1"', false);
     }
 
+    public function test_purchase_records_tools_in_details_and_total_without_stock(): void
+    {
+        $this->signInAsSuperAdmin();
+        $tool = Barang::create([
+            'nama_barang' => 'Alat pembelian uji', 'satuan' => 'kg',
+            'kategori' => 'produksi', 'sub_kategori' => 'penolong/alat', 'harga' => 5000,
+        ]);
+        $this->get(route('pembelian.index'))->assertOk()->assertSee($tool->nama_barang);
+        $toolItem = [
+            'barang_id' => $tool->id, 'nama_barang' => $tool->nama_barang,
+            'jumlah' => 2, 'satuan' => 'kg', 'harga' => 5000,
+        ];
+        $this->postJson(route('pembelian.store'), $this->payload([
+            $this->item('1', 'kg'), $toolItem,
+        ]))->assertOk();
+        $transaksi = Transaksi::where('jenis_transaksi', 'pembelian')->sole();
+        $this->assertEquals(11000, $transaksi->total_bayar);
+        $this->assertDatabaseHas('transaksi_detail', [
+            'transaksi_id' => $transaksi->id, 'barang_id' => $tool->id,
+            'jumlah' => 2, 'subtotal' => 10000,
+        ]);
+        $this->assertDatabaseCount('stok_masuk', 1);
+        $this->assertDatabaseMissing('stok_masuk', ['barang_id' => $tool->id]);
+        $this->assertEquals(1000, get_stok_by_id($this->barang->id));
+        $this->assertEquals(0, get_stok_by_id($tool->id));
+
+        $this->put(route('pembelian.destroy', $transaksi->id), [
+            'konfirmasi_hapus' => ConfirmTransactionDeletion::PHRASE,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('dibatalkan', $transaksi->fresh()->status);
+        $this->assertEquals(0, get_stok_by_id($this->barang->id));
+        $this->assertEquals(0, get_stok_by_id($tool->id));
+    }
+
+    public function test_semi_finished_items_are_produced_and_used_without_price(): void
+    {
+        $this->signInAsSuperAdmin();
+        $this->post(route('Barang_store'), [
+            'nama_barang' => 'Adonan setengah jadi', 'kategori' => 'produksi',
+            'sub_kategori' => 'barang_setengah_jadi', 'satuan' => 'kg',
+        ])->assertSessionHasNoErrors();
+        $semiFinished = Barang::where('nama_barang', 'Adonan setengah jadi')->sole();
+        $this->assertNull($semiFinished->harga);
+        $this->get('/produksi')->assertOk()->assertSee($semiFinished->nama_barang);
+        $this->get('/pemakaian')->assertOk()->assertSee($semiFinished->nama_barang);
+        $item = ['barang_id' => $semiFinished->id, 'nama_barang' => $semiFinished->nama_barang,
+            'jumlah' => 2, 'satuan' => 'kg'];
+        $response = $this->postJson('/produksi', $this->payload([$item]))->assertOk();
+        $production = Transaksi::findOrFail($response->json('transaksi_id'));
+        $this->assertEquals(2000, get_stok_by_id($semiFinished->id));
+        $this->assertDatabaseHas('transaksi_detail', [
+            'transaksi_id' => $production->id, 'barang_id' => $semiFinished->id,
+            'kategori_barang' => 'produksi', 'harga_satuan' => null,
+        ]);
+        $this->get(route('produksi.edit', $production->id))->assertOk()->assertSee($semiFinished->nama_barang);
+        $item['jumlah'] = 0.5;
+        $response = $this->postJson('/pemakaian', $this->payload([$item]))->assertOk();
+        $this->assertEquals(1500, get_stok_by_id($semiFinished->id));
+        $this->assertDatabaseHas('transaksi_detail', [
+            'transaksi_id' => $response->json('transaksi_id'), 'barang_id' => $semiFinished->id,
+            'harga_satuan' => 0, 'subtotal' => 0,
+        ]);
+        $item['jumlah'] = 2;
+        $this->postJson('/pemakaian', $this->payload([$item]))->assertUnprocessable();
+        $this->assertEquals(1500, get_stok_by_id($semiFinished->id));
+    }
+
     private function purchaseStock(): void
     {
         $this->postJson(route('pembelian.store'), $this->payload([$this->item('1.25', 'kg')]))

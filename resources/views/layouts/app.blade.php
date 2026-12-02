@@ -23,6 +23,17 @@
             select.value = Array.from(select.options).some(option => option.value === selected) ? selected : '';
         }
 
+        // Capture before inline and page handlers calculate totals or change.
+        document.addEventListener('input', function (event) {
+            const input = event.target;
+            if (!(input instanceof HTMLInputElement) || input.type !== 'number') return;
+            if (!/(harga|bayar|kembalian)/i.test(input.name) && !input.hasAttribute('data-price')) return;
+
+            // Keep empty values and decimal fractions editable (e.g. 0.50).
+            const normalized = input.value.replace(/^(-?)0+(?=\d)/, '$1');
+            if (normalized !== input.value) input.value = normalized;
+        }, true);
+
         function escapeHtmlText(value) {
             const element = document.createElement('span');
             element.textContent = value;

@@ -87,6 +87,9 @@
                                         </span>
                                     </td>
                                     <td style="white-space: nowrap;">
+                                        @if (auth()->user()->hasPermission('pembelian.update'))
+                                        <a class="btn btn-warning btn-sm" href="{{ route('pembelian.edit', ['id' => $item->id] + request()->query(), false) }}">Edit</a>
+                                        @endif
                                         <a class="btn btn-info btn-sm btn-detail" data-toggle="modal" data-target="#detail"
                                             data-id="{{ $item->id }}"
                                             @if (auth()->user()->hasPermission('pembelian.delete'))

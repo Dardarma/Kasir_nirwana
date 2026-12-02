@@ -45,6 +45,44 @@ class TransactionRevisionTest extends TestCase
         $this->assertDatabaseHas('transaksi', ['id' => $transaction->id, 'status' => 'aktif']);
     }
 
+    public function test_purchase_and_usage_revisions_preserve_history_and_prevent_negative_stock(): void
+    {
+        $this->barang->update(['kategori' => 'produksi', 'sub_kategori' => 'bahan_baku']);
+        $payload = ['tanggal' => '2026-12-02', 'bayar' => 0, 'customer_bayar' => 0,
+            'metode_pembayaran' => 'tunai', 'items' => [[
+                'barang_id' => $this->barang->id, 'nama_barang' => 'Nugget',
+                'jumlah' => 10, 'satuan' => 'kg', 'harga' => 1000,
+            ]]];
+        $purchase = $this->postJson(route('pembelian.store'), $payload)->assertOk();
+        $old = Transaksi::findOrFail($purchase->json('transaksi_id'));
+        $this->get(route('pembelian.edit', $old->id))->assertOk()->assertSee('Edit Pembelian');
+        $usagePayload = $payload;
+        $usagePayload['items'][0]['jumlah'] = 8;
+        $usage = $this->postJson(route('pemakaian.store'), $usagePayload)->assertOk();
+        $oldUsage = Transaksi::findOrFail($usage->json('transaksi_id'));
+        $this->get(route('pemakaian.edit', $oldUsage->id))->assertOk()->assertSee('Edit Pemakaian');
+
+        $revision = $this->payload($old, 7);
+        $this->putJson(route('pembelian.revision', $old->id), $revision)->assertUnprocessable();
+        $this->assertSame('aktif', $old->fresh()->status);
+        $this->assertEquals(2000, get_stok_by_id($this->barang->id));
+        $revision['items'][0]['jumlah'] = 9;
+        $response = $this->putJson(route('pembelian.revision', $old->id), $revision)->assertOk();
+        $new = Transaksi::findOrFail($response->json('transaksi_id'));
+        $this->assertEquals(9000, $new->total_bayar);
+        $this->assertSame($old->id, $new->menggantikan_id);
+        $this->assertSame('dibatalkan', $old->fresh()->status);
+        $this->assertNotSame($old->kode_transaksi, $new->kode_transaksi);
+        $this->assertEquals(1000, get_stok_by_id($this->barang->id));
+
+        $response = $this->putJson(route('pemakaian.revision', $oldUsage->id), $this->payload($oldUsage, 6))->assertOk();
+        $newUsage = Transaksi::findOrFail($response->json('transaksi_id'));
+        $this->assertSame($oldUsage->id, $newUsage->menggantikan_id);
+        $this->assertSame('dibatalkan', $oldUsage->fresh()->status);
+        $this->assertEquals(3000, get_stok_by_id($this->barang->id));
+        $this->putJson(route('pemakaian.revision', $oldUsage->id), $this->payload($oldUsage, 6))->assertUnprocessable();
+    }
+
     private function production(float $qty = 10): Transaksi
     {
         $this->postJson('/produksi', ['tanggal' => '2026-11-20', 'items' => [[

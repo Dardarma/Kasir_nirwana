@@ -16,13 +16,17 @@ class TransactionRevisionController extends Controller
             ->where('jenis_transaksi', $jenis)->findOrFail($id);
         abort_if($transaksi->status !== 'aktif', 409, 'Transaksi sudah dibatalkan atau diganti.');
 
+        $module = $jenis === 'penjualan' ? 'kasir' : $jenis;
+        $barangQuery = Barang::where('kategori', in_array($jenis, ['pembelian', 'pemakaian']) ? 'produksi' : 'jadi');
+        if ($jenis === 'pemakaian') $barangQuery->whereNotIn('sub_kategori', ['penolong/alat', 'produk_jadi']);
+        if ($jenis === 'produksi') $barangQuery = Barang::hasilProduksi();
+
         return view('transactions.edit', [
             'transaksi' => $transaksi,
-            'module' => $jenis === 'penjualan' ? 'kasir' : 'produksi',
-            'returnUrl' => route(($jenis === 'penjualan' ? 'kasir' : 'produksi').'.list', $request->query(), false),
+            'module' => $module,
+            'returnUrl' => route($module.'.list', $request->query(), false),
             'customers' => Customer::where('status', 'aktif')->orWhere('id', $transaksi->customer_id)->get(),
-            'barang' => Barang::where('kategori', 'jadi')->where('sub_kategori', '!=', Barang::NON_STOK)
-                ->where(fn ($q) => $q->where('status', 'aktif')->orWhereIn('id', $transaksi->transaksiDetail->pluck('barang_id')))->get(),
+            'barang' => $barangQuery->where(fn ($q) => $q->where('status', 'aktif')->orWhereIn('id', $transaksi->transaksiDetail->pluck('barang_id')))->get(),
             'subBarang' => sub_barang::with('barang')->where(fn ($q) => $q->where('status', 'aktif')
                 ->orWhereIn('id', $transaksi->transaksiDetail->pluck('sub_barang_id')->filter()))->get(),
             'units' => Satuan::konversiStok(),
@@ -60,7 +64,12 @@ class TransactionRevisionController extends Controller
             $request->attributes->set('revision_details', $details);
             $request->attributes->set('revision_customer_id', $old->customer_id);
             $request->merge(['bayar' => $request->input('customer_bayar', 0)]);
-            $controller = $jenis === 'penjualan' ? app(KasirController::class) : app(ProduksiController::class);
+            $controller = app(match ($jenis) {
+                'penjualan' => KasirController::class,
+                'produksi' => ProduksiController::class,
+                'pembelian' => PembelianController::class,
+                'pemakaian' => ControllerPemakaian::class,
+            });
             $response = $controller->store($request);
             $result = $response->getData(true);
             if ($response->getStatusCode() !== 200 || ($result['status'] ?? '') !== 'success') {
@@ -69,13 +78,13 @@ class TransactionRevisionController extends Controller
 
             foreach ($ids as $barangId) {
                 if (round(get_stok_by_id($barangId), 2) < 0) {
-                    throw ValidationException::withMessages(['items' => 'Perubahan tidak dapat disimpan karena stok hasil produksi sudah digunakan.']);
+                    throw ValidationException::withMessages(['items' => 'Perubahan tidak dapat disimpan karena stok barang tidak mencukupi atau sudah digunakan.']);
                 }
             }
             $new = Transaksi::findOrFail($result['transaksi_id']);
             $new->update(['menggantikan_id' => $old->id, 'diedit_oleh' => $request->user()->id]);
             // Editing items does not reset the date of an existing payment.
-            if ($jenis === 'penjualan' && $new->status_pembayaran === 'lunas' && $old->status_pembayaran === 'lunas') {
+            if (in_array($jenis, ['penjualan', 'pembelian']) && $new->status_pembayaran === 'lunas' && $old->status_pembayaran === 'lunas') {
                 $new->update(['tanggal_pembayaran' => $old->tanggal_pembayaran]);
             }
             $old->update(['status' => 'dibatalkan']);

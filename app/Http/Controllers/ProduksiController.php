@@ -18,7 +18,7 @@ class ProduksiController extends Controller
     public function index(){
 
         $barang =  Barang::where('status', 'aktif')
-            ->where('kategori', 'jadi')->where('sub_kategori', '!=', Barang::NON_STOK)
+            ->hasilProduksi()
             ->get();
     
         $satuanProduksi = Satuan::konversiStok();
@@ -46,7 +46,7 @@ class ProduksiController extends Controller
                 if ($original && ($original->barang_id != $item['barang_id'] || $original->satuan !== $item['satuan'])) {
                     $original = null;
                 }
-                $barang = Barang::where('kategori', 'jadi')->where('sub_kategori', '!=', Barang::NON_STOK)
+                $barang = Barang::hasilProduksi()
                     ->when(! $original, fn ($query) => $query->where('status', 'aktif'))->findOrFail($item['barang_id']);
                 $conversion = $conversions[$item['satuan']] ?? null;
                 $base = $conversions[$barang->satuan]['dasar'] ?? null;
@@ -67,6 +67,7 @@ class ProduksiController extends Controller
                 $item['faktor'] = $factor;
                 $item['jumlah_satuan_terkecil'] = $jumlahSatuanTerkecil;
                 $item['nama_barang'] = $barang->nama_barang;
+                $item['kategori_barang'] = $barang->kategori;
             }
             unset($item);
 
@@ -91,7 +92,7 @@ class ProduksiController extends Controller
                         'faktor_satuan' => $item['faktor'],
                         'satuan_stok' => $item['satuan_stok'],
                         'satuan' => $item['satuan'],
-                        'kategori_barang' => 'jadi',
+                        'kategori_barang' => $item['kategori_barang'],
                         'nama_barang' => $item['nama_barang'],
                     ]);
 

@@ -71,6 +71,8 @@
                                 @php
                                     $satuanDasar = $konversiStok[$item->satuan]['dasar'] ?? $item->satuan;
                                     $pilihanSatuan = array_filter($konversiStok, fn ($unit) => $unit['dasar'] === $satuanDasar && $unit['faktor'] > 0);
+                                    $satuanDefault = isset($pilihanSatuan[$item->satuan]) ? $item->satuan : $satuanDasar;
+                                    $faktorDefault = $pilihanSatuan[$satuanDefault]['faktor'] ?? 1;
                                 @endphp
                                 <tr>
                                     <td style="white-space: nowrap;">{{ $key + 1 }}</td>
@@ -78,7 +80,7 @@
                                     <td style="white-space: nowrap;">{{ ucfirst($item->kategori) }}</td>
                                     <td style="white-space: nowrap;">{{ str_replace('_', ' ', ucfirst($item->sub_kategori)) }}</td>
                                     <td style="white-space: nowrap; max-width: 300px; overflow: hidden; text-overflow: ellipsis;">
-                                        <span data-stok-jumlah>{{ format_jumlah($item->stok) }}</span>
+                                        <span data-stok-jumlah>{{ format_jumlah($item->stok / $faktorDefault) }}</span>
                                     </td>
                                     <td>
                                         <select class="custom-select custom-select-sm stok-satuan"
@@ -86,7 +88,7 @@
                                             data-stok="{{ $item->stok }}">
                                             @forelse ($pilihanSatuan as $nama => $unit)
                                                 <option value="{{ $nama }}" data-faktor="{{ $unit['faktor'] }}"
-                                                    @selected($nama === $satuanDasar)>{{ $nama }}</option>
+                                                    @selected($nama === $satuanDefault)>{{ $nama }}</option>
                                             @empty
                                                 <option value="{{ $satuanDasar }}" data-faktor="1">{{ $satuanDasar }}</option>
                                             @endforelse

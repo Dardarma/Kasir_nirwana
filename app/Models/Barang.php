@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 
 class Barang extends Model
 {
@@ -11,6 +12,14 @@ class Barang extends Model
     protected $guarded = ['id'];
 
     public const NON_STOK = 'non_stok';
+    public const SETENGAH_JADI = 'barang_setengah_jadi';
+
+    public function scopeHasilProduksi(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $items) => $items
+            ->where(fn (Builder $finished) => $finished->where('kategori', 'jadi')->where('sub_kategori', '!=', self::NON_STOK))
+            ->orWhere(fn (Builder $semiFinished) => $semiFinished->where('kategori', 'produksi')->where('sub_kategori', self::SETENGAH_JADI)));
+    }
 
     protected static function booted(): void
     {

@@ -75,6 +75,8 @@ Route::put('/barang/delete/{id}', [Barang_controller::class, 'destroy'])->middle
 
 Route::get('/pembelian', [PembelianController::class, 'index'])->middleware('permission:pembelian.view')->name('pembelian.index');
 Route::post('/pembelian', [PembelianController::class, 'store'])->middleware('permission:pembelian.create')->name('pembelian.store');
+Route::get('/pembelian/{id}/edit', [TransactionRevisionController::class, 'edit'])->defaults('jenis', 'pembelian')->middleware('permission:pembelian.update')->name('pembelian.edit');
+Route::put('/pembelian/{id}/revision', [TransactionRevisionController::class, 'update'])->defaults('jenis', 'pembelian')->middleware('permission:pembelian.update')->name('pembelian.revision');
 Route::get('/pembelian/list', [PembelianController::class, 'list'])->middleware('permission:pembelian.view')->name('pembelian.list');
 Route::get('/pembelian/{id}/detail', [PembelianController::class, 'getDetail'])->middleware('permission:pembelian.view');
 Route::put('/pembelian/edit/{id}', [PembelianController::class, 'editStatusPembayaran'])->middleware('permission:pembelian.update')->name('pembelian.update');
@@ -91,6 +93,8 @@ Route::put('/produksi/delete/{id}', [ProduksiController::class, 'destroy'])->mid
 
 Route::get('/pemakaian', [ControllerPemakaian::class, 'index'])->middleware('permission:pemakaian.view')->name('pemakaian.index');
 Route::post('/pemakaian', [ControllerPemakaian::class, 'store'])->middleware('permission:pemakaian.create')->name('pemakaian.store');
+Route::get('/pemakaian/{id}/edit', [TransactionRevisionController::class, 'edit'])->defaults('jenis', 'pemakaian')->middleware('permission:pemakaian.update')->name('pemakaian.edit');
+Route::put('/pemakaian/{id}/revision', [TransactionRevisionController::class, 'update'])->defaults('jenis', 'pemakaian')->middleware('permission:pemakaian.update')->name('pemakaian.revision');
 Route::get('/pemakaian/list', [ControllerPemakaian::class, 'list'])->middleware('permission:pemakaian.view')->name('pemakaian.list');
 Route::get('/pemakaian/{id}/detail', [ControllerPemakaian::class, 'getDetail'])->middleware('permission:pemakaian.view');
 Route::put('/pemakaian/delete/{id}', [ControllerPemakaian::class, 'destroy'])->middleware('permission:pemakaian.delete')->name('pemakaian.destroy');

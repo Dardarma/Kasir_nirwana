@@ -29,6 +29,7 @@
                                 <option data-option-kategori="produksi" value="bahan_baku">Bahan Baku</option>
                                 <option data-option-kategori="produksi" value="penolong/alat">Penolong/Alat</option>
                                 <option data-option-kategori="produksi" value="produk_jadi">Produk Jadi</option>
+                                <option data-option-kategori="produksi" value="barang_setengah_jadi">Barang Setengah Jadi</option>
                             </select>
                         </div>
                     </fieldset>

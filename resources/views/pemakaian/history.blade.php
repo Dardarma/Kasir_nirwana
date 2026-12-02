@@ -76,6 +76,9 @@
                                     <td style="white-space: nowrap;">{{ $item->kode_transaksi }}</td>
                                     <td style="white-space: nowrap;">{{ \Carbon\Carbon::parse($item->tanggal)->format('d-m-Y') }}</td>
                                     <td style="white-space: nowrap;">
+                                        @if (auth()->user()->hasPermission('pemakaian.update'))
+                                        <a class="btn btn-warning btn-sm" href="{{ route('pemakaian.edit', ['id' => $item->id] + request()->query(), false) }}">Edit</a>
+                                        @endif
                                         <a class="btn btn-info btn-sm btn-detail" data-toggle="modal" data-target="#detail"
                                             data-id="{{ $item->id }}"
                                             @if (auth()->user()->hasPermission('pemakaian.delete'))

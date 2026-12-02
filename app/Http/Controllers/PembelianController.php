@@ -19,7 +19,7 @@ class PembelianController extends Controller
 {
   public function index()
   {
-    $barang = get_barang_produksi();
+    $barang = Barang::where('status', 'aktif')->where('kategori', 'produksi')->get();
 
     return view('pembelian.index', ['barang' => $barang, 'conversions' => Satuan::konversiStok()]);
   }
@@ -56,10 +56,11 @@ class PembelianController extends Controller
       }
 
       // create kode transaksi
-      $kode_transaksi = Transaksi::generateCode('BELI');
+      $kode_transaksi = null;
 
       //simpan transaksi
-      DB::transaction(function () use ($request, $items, $total, $statusPembayaran, $tanggal_pembayaran, $kode_transaksi) {
+      $transaksi = DB::transaction(function () use ($request, $items, $total, $statusPembayaran, $tanggal_pembayaran, &$kode_transaksi) {
+          $kode_transaksi = Transaksi::generateCode('BELI');
           $transaksi = Transaksi::create([
             'tanggal' => $request->tanggal,
             'total_bayar' => $total,
@@ -74,10 +75,17 @@ class PembelianController extends Controller
 
           //simpan detail transaksi
           foreach ($items as $item) {
-            $barang = Barang::where('kategori', 'produksi')->where('status', 'aktif')->findOrFail($item['barang_id']);
+            $original = $request->attributes->get('revision_details', collect())->get($item['detail_id'] ?? null);
+            if ($original && ($original->barang_id != $item['barang_id'] || $original->satuan !== $item['satuan'])) $original = null;
+            $barang = Barang::where('kategori', 'produksi')
+              ->when(! $original, fn ($query) => $query->where('status', 'aktif'))->findOrFail($item['barang_id']);
             [$satuanStok, $factor] = Satuan::dasarStok($item['satuan']);
             if ($satuanStok !== Satuan::dasarStok($barang->satuan)[0]) {
                 throw ValidationException::withMessages(['items' => 'Pilih satuan yang memiliki satuan dasar sama dengan barang.']);
+            }
+            if ($original) {
+                $satuanStok = $original->satuan_stok ?? $satuanStok;
+                $factor = $original->faktor_satuan ?? $factor;
             }
             $jumlahStok = round($item['jumlah'] * $factor, 2);
             if ($jumlahStok <= 0 || $jumlahStok >= 1e14) {
@@ -99,17 +107,21 @@ class PembelianController extends Controller
             ]);
 
             // Update stok masuk
-            Stok_masuk::create([
-              'barang_id' => $item['barang_id'],
-              'transaksi_detail_id' => $transaksi_detail->id,
-              'qty_masuk' => $jumlahStok,
-            ]);
+            if ($barang->sub_kategori !== 'penolong/alat') {
+              Stok_masuk::create([
+                'barang_id' => $item['barang_id'],
+                'transaksi_detail_id' => $transaksi_detail->id,
+                'qty_masuk' => $jumlahStok,
+              ]);
+            }
           }
+          return $transaksi;
       });
 
       return response()->json([
         'status' => 'success',
         'message' => 'Pembelian berhasil disimpan',
+        'transaksi_id' => $transaksi->id,
         'kode_transaksi' => $kode_transaksi,
         'total_items' => count($request->items)
       ]);

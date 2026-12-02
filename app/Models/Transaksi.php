@@ -18,9 +18,15 @@ class Transaksi extends Model
 
     public static function generateCode(string $prefix): string
     {
-        if (in_array($prefix, ['AS', 'PROD'], true)) {
-            $table = $prefix === 'AS' ? 'kasir_code_sequences' : 'produksi_code_sequences';
-            $label = $prefix === 'AS' ? 'kasir' : 'produksi';
+        $sequences = [
+            'AS' => 'kasir',
+            'PROD' => 'produksi',
+            'BELI' => 'pembelian',
+            'PAKAI' => 'pemakaian',
+        ];
+        if (isset($sequences[$prefix])) {
+            $label = $sequences[$prefix];
+            $table = $label . '_code_sequences';
             $today = now();
             $date = $today->toDateString();
             $codeDate = $today->format('Ymd');
