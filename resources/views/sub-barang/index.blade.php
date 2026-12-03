@@ -23,19 +23,8 @@
                                     <option value="100" {{ request('paginate') == 100 ? 'selected' : '' }}>100</option>
                                 </select>
                             </div>
-                            <div class="input-group input-group-sm mx-1" style="width: 80px;">
-                                <select class="custom-select" name="customer" onchange="this.form.submit()">
-                                    <option value="">Semua Customer</option>
-                                    @foreach ($customers as $item)
-                                        <option value="{{ $item->id }}"
-                                            {{ request('customer') == $item->id ? 'selected' : '' }}>{{ $item->name }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <div class="input-group input-group-sm mx-1" style="width: 150px;">
-                                <input type="text" name="search" class="form-control" placeholder="Search"
+                            <div class="input-group input-group-sm mx-1" style="width: 260px;">
+                                <input type="text" name="search" class="form-control" placeholder="Cari sub barang / customer"
                                     value="{{ request('search') }}">
                                 <div class="input-group-append ">
                                     <button type="submit" class="btn btn-default">

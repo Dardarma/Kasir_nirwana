@@ -38,6 +38,24 @@ class BarangFormTest extends TestCase
         $this->assertDatabaseCount('sub_barang', 0);
     }
 
+    public function test_production_price_is_saved_on_create_and_edit(): void
+    {
+        $this->actingAs($this->creator())->post(route('Barang_store'), [
+            'nama_barang' => 'Bandeng', 'kategori' => 'produksi',
+            'satuan' => 'gram', 'sub_kategori' => 'bahan_baku', 'harga' => 25000,
+        ])->assertRedirect('/barang')->assertSessionHasNoErrors();
+
+        $barang = \App\Models\Barang::where('nama_barang', 'Bandeng')->sole();
+        $this->assertDatabaseHas('barang', ['id' => $barang->id, 'harga' => 25000]);
+
+        $this->put(route('Barang_update', $barang->id), [
+            'nama_barang' => 'Bandeng', 'kategori' => 'produksi',
+            'satuan' => 'gram', 'sub_kategori' => 'bahan_baku', 'harga' => 27000,
+        ])->assertRedirect('/barang')->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('barang', ['id' => $barang->id, 'harga' => 27000]);
+    }
+
     public function test_edit_ignores_price_and_sub_item_fields(): void
     {
         $user = $this->creator();

@@ -9,7 +9,7 @@
     <label class="d-block">Bergantung pada
         <select class="form-control" name="parent_id">
             <option value=""></option>
-            @foreach ($units as $parent)
+            @foreach ($parentUnits as $parent)
                 @if ($parent->is_satuan_terkecil && $parent->id !== $unit?->id)
                     <option value="{{ $parent->id }}" @selected($unit?->parent_id == $parent->id)>{{ $parent->nama }}</option>
                 @endif

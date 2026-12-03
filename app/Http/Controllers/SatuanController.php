@@ -10,10 +10,16 @@ use Illuminate\Validation\ValidationException;
 
 class SatuanController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $filters = $request->validate(['search' => ['nullable', 'string', 'max:50']]);
+        $search = trim($filters['search'] ?? '');
+
         return view('satuan.index', [
-            'units' => Satuan::with('parent')->orderBy('nama')->get(),
+            'units' => Satuan::with('parent')
+                ->when($search !== '', fn ($query) => $query->where('nama', 'like', '%'.$search.'%'))
+                ->orderBy('nama')->get(),
+            'parentUnits' => Satuan::where('is_satuan_terkecil', true)->orderBy('nama')->get(),
         ]);
     }
 

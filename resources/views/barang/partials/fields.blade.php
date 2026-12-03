@@ -33,3 +33,9 @@
                             </select>
                         </div>
                     </fieldset>
+                    <fieldset data-harga hidden disabled>
+                        <div class="form-group">
+                            <label for="{{ $modal }}_harga">Harga</label>
+                            <input type="number" class="form-control" id="{{ $modal }}_harga" name="harga" min="0" step="1" placeholder="Masukkan harga">
+                        </div>
+                    </fieldset>

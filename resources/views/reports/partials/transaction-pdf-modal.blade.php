@@ -1,13 +1,7 @@
 @php
     $tipeTransaksi = ['kasir' => 'penjualan', 'pembelian' => 'pembelian', 'pemakaian' => 'pemakaian', 'produksi' => 'produksi'][$jenis];
     $barangLaporan = $jenis === 'kasir'
-        ? \App\Models\sub_barang::query()
-            ->join('transaksi_detail', 'transaksi_detail.sub_barang_id', '=', 'sub_barang.id')
-            ->join('transaksi', 'transaksi.id', '=', 'transaksi_detail.transaksi_id')
-            ->where('transaksi.jenis_transaksi', $tipeTransaksi)
-            ->where('transaksi.status', 'aktif')
-            ->distinct()->orderBy('sub_barang.sub_nama')
-            ->get(['sub_barang.id', 'sub_barang.sub_nama', 'transaksi.customer_id'])
+        ? collect()
         : \App\Models\Barang::query()
             ->join('transaksi_detail', 'transaksi_detail.barang_id', '=', 'barang.id')
             ->join('transaksi', 'transaksi.id', '=', 'transaksi_detail.transaksi_id')
@@ -15,13 +9,6 @@
             ->where('transaksi.status', 'aktif')
             ->distinct()->orderBy('barang.nama_barang')
             ->get(['barang.id', 'barang.nama_barang']);
-    $pelangganLaporan = $jenis === 'kasir'
-        ? \App\Models\Customer::query()
-            ->join('transaksi', 'transaksi.customer_id', '=', 'customers.id')
-            ->where('transaksi.jenis_transaksi', 'penjualan')
-            ->where('transaksi.status', 'aktif')
-            ->distinct()->orderBy('customers.name')->get(['customers.id', 'customers.name'])
-        : collect();
 @endphp
 
 <div class="modal fade" id="modal-laporan-pdf" tabindex="-1" role="dialog" aria-labelledby="judul-laporan-pdf" aria-hidden="true">
@@ -43,26 +30,23 @@
                         <label for="pdf-tanggal-sampai">Tanggal sampai</label>
                         <input id="pdf-tanggal-sampai" name="tanggal_sampai" type="date" class="form-control" value="{{ request('tanggal_sampai') }}">
                     </div>
-                    <div class="form-group">
-                        <label for="pdf-barang">Barang</label>
-                        <select id="pdf-barang" name="{{ $jenis === 'kasir' ? 'sub_barang_id' : 'barang_id' }}" class="form-control">
-                            <option value="">Semua barang</option>
-                            @foreach ($barangLaporan as $barang)
-                                <option value="{{ $barang->id }}" @if ($jenis === 'kasir') data-customer-id="{{ $barang->customer_id }}" @endif>{{ $jenis === 'kasir' ? $barang->sub_nama : $barang->nama_barang }}</option>
-                            @endforeach
-                        </select>
-                    </div>
                     @if ($jenis === 'kasir')
                         <div class="form-group">
                             <label for="pdf-pelanggan">Pelanggan</label>
                             <select id="pdf-pelanggan" name="customer_id" class="form-control">
                                 <option value="">Semua pelanggan</option>
-                                @foreach ($pelangganLaporan as $pelanggan)
-                                    <option value="{{ $pelanggan->id }}">{{ $pelanggan->name }}</option>
-                                @endforeach
                             </select>
                         </div>
                     @endif
+                    <div class="form-group">
+                        <label for="pdf-barang">{{ $jenis === 'kasir' ? 'Sub Barang' : 'Barang' }}</label>
+                        <select id="pdf-barang" name="{{ $jenis === 'kasir' ? 'sub_barang_id' : 'barang_id' }}" class="form-control" @disabled($jenis === 'kasir')>
+                            <option value="">{{ $jenis === 'kasir' ? 'Pilih pelanggan terlebih dahulu' : 'Semua barang' }}</option>
+                            @foreach ($barangLaporan as $barang)
+                                <option value="{{ $barang->id }}">{{ $barang->nama_barang }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                     <small class="text-muted">Kosongkan filter untuk mencetak seluruh transaksi {{ $jenis }}.</small>
                 </div>
                 <div class="modal-footer">
@@ -75,15 +59,55 @@
 </div>
 @if ($jenis === 'kasir')
     <script>
-        document.getElementById('pdf-pelanggan').addEventListener('change', function () {
-            const customerId = this.value;
-            const barangSelect = document.getElementById('pdf-barang');
-            for (const option of barangSelect.options) {
-                if (!option.value) continue;
-                option.hidden = Boolean(customerId && option.dataset.customerId !== customerId);
-                option.disabled = option.hidden;
+        document.addEventListener('DOMContentLoaded', function () {
+            const modal = $('#modal-laporan-pdf');
+            const customer = $('#pdf-pelanggan');
+            const barang = $('#pdf-barang');
+            let barangRequest;
+
+            function dropdownOptions(filter, placeholder) {
+                return {
+                    theme: 'bootstrap4',
+                    dropdownParent: modal,
+                    width: '100%',
+                    placeholder: placeholder,
+                    allowClear: true,
+                    language: {
+                        searching: () => 'Mencari...',
+                        loadingMore: () => 'Memuat pilihan berikutnya...',
+                        noResults: () => 'Data tidak ditemukan',
+                        errorLoading: () => 'Gagal memuat data. Silakan coba lagi.',
+                    },
+                    ajax: {
+                        url: @json(route('reports.kasir.filter-options', [], false)),
+                        dataType: 'json',
+                        delay: 300,
+                        data: params => ({
+                            filter: filter,
+                            search: params.term || '',
+                            page: params.page || 1,
+                            customer_id: filter === 'sub_barang' ? customer.val() : undefined,
+                        }),
+                        transport: function (params, success, failure) {
+                            const request = $.ajax(params);
+                            if (filter === 'sub_barang') barangRequest = request;
+                            request.then(success, failure);
+                            return request;
+                        },
+                    },
+                };
             }
-            if (barangSelect.selectedOptions[0]?.hidden) barangSelect.value = '';
+
+            customer.select2(dropdownOptions('customer', 'Semua pelanggan'));
+            barang.select2(dropdownOptions('sub_barang', 'Pilih pelanggan terlebih dahulu'));
+            customer.on('change', function () {
+                if (barangRequest) barangRequest.abort();
+                barang.select2('close');
+                barang.select2('destroy');
+                barang.empty().append(new Option('', '')).prop('disabled', !this.value);
+                barang.select2(dropdownOptions('sub_barang', this.value
+                    ? 'Semua sub barang pelanggan ini' : 'Pilih pelanggan terlebih dahulu'));
+            });
         });
     </script>
 @endif

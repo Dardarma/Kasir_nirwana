@@ -164,8 +164,8 @@
         if (subKategori.selectedOptions[0]?.disabled || !subKategori.value) {
             subKategori.value = kategori === 'jadi' ? 'barang_jadi' : '';
         }
-
-
+        const hargaGroup = form.querySelector('[data-harga]');
+        hargaGroup.hidden = hargaGroup.disabled = kategori !== 'produksi';
     }
 
     [addBarangForm, editBarangForm].forEach(form => {
@@ -191,7 +191,7 @@
                 option.hidden = option.disabled = !terkait;
             });
             editBarangForm.action = button.dataset.updateUrl;
-            ['id', 'nama_barang', 'kategori', 'satuan', 'sub_kategori'].forEach(name => {
+            ['id', 'nama_barang', 'kategori', 'satuan', 'sub_kategori', 'harga'].forEach(name => {
                 editBarangForm.elements.namedItem(name).value = data[name];
             });
             updateBarangFields(editBarangForm);

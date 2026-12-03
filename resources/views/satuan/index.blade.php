@@ -9,15 +9,28 @@
     @endphp
 
     <div class="card">
-        <div class="card-header d-flex align-items-center">
+        <div class="card-header d-flex align-items-center flex-wrap">
             <h3 class="card-title">Master Satuan</h3>
+            <div class="ml-auto d-flex align-items-center flex-wrap">
+                <form method="GET" action="{{ route('satuan.index', [], false) }}" class="my-1 mr-2">
+                    <div class="input-group input-group-sm">
+                        <input type="search" name="search" class="form-control" placeholder="Cari nama satuan..."
+                            aria-label="Cari nama satuan" maxlength="50" value="{{ request('search') }}">
+                        <div class="input-group-append">
+                            <button type="submit" class="btn btn-default" aria-label="Cari">
+                                <i class="fas fa-search" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                </form>
             @if ($canCreate)
-                <div class="ml-auto">
+                <div class="my-1">
                     <button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#create-satuan">
                         <i class="fas fa-plus mr-1" aria-hidden="true"></i> Tambah Satuan
                     </button>
                 </div>
             @endif
+            </div>
         </div>
         <div class="card-body table-responsive p-0">
             <table class="table table-hover table-bordered mb-0">
@@ -55,7 +68,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="text-center text-muted py-4">Belum ada data satuan.</td></tr>
+                        <tr><td colspan="6" class="text-center text-muted py-4">{{ request()->filled('search') ? 'Satuan tidak ditemukan.' : 'Belum ada data satuan.' }}</td></tr>
                     @endforelse
                 </tbody>
             </table>

@@ -2,12 +2,58 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Customer;
+use App\Models\sub_barang;
 use App\Services\ReportPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class ReportPdfController extends Controller
 {
+    public function kasirFilterOptions(Request $request)
+    {
+        $filters = $request->validate([
+            'filter' => ['required', Rule::in(['customer', 'sub_barang'])],
+            'search' => ['nullable', 'string', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
+        ]);
+
+        if ($filters['filter'] === 'customer') {
+            $query = Customer::query()->whereHas('transaksi', function ($query) {
+                $query->where('jenis_transaksi', 'penjualan')->where('status', 'aktif');
+            });
+            $label = 'name';
+        } else {
+            if (empty($filters['customer_id'])) {
+                return response()->json(['results' => [], 'pagination' => ['more' => false]]);
+            }
+
+            $query = sub_barang::query()->whereExists(function ($query) use ($filters) {
+                $query->selectRaw('1')->from('transaksi_detail')
+                    ->join('transaksi', 'transaksi.id', '=', 'transaksi_detail.transaksi_id')
+                    ->whereColumn('transaksi_detail.sub_barang_id', 'sub_barang.id')
+                    ->where('transaksi.customer_id', $filters['customer_id'])
+                    ->where('transaksi.jenis_transaksi', 'penjualan')
+                    ->where('transaksi.status', 'aktif');
+            });
+            $label = 'sub_nama';
+        }
+
+        $search = trim($filters['search'] ?? '');
+        if ($search !== '') {
+            $query->where($label, 'like', '%'.$search.'%');
+        }
+
+        $options = $query->orderBy($label)->orderBy('id')
+            ->simplePaginate(10, ['id', $label]);
+
+        return response()->json([
+            'results' => $options->map(fn ($option) => ['id' => $option->id, 'text' => $option->{$label}]),
+            'pagination' => ['more' => $options->hasMorePages()],
+        ]);
+    }
+
     public function download(Request $request, ReportPdfService $reportPdf)
     {
         $filters = $request->validate([

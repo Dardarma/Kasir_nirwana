@@ -101,6 +101,7 @@ class Barang_controller extends Controller
             'nama_barang' => 'required|string|max:255',
             'satuan' => ['required', Rule::exists('satuan', 'nama')->whereNull('deleted_at')],
             'kategori' => 'required|in:jadi,produksi',
+            'harga' => ['exclude_unless:kategori,produksi', 'nullable', 'integer', 'min:0'],
             'sub_kategori' => [
                 $jadi ? 'sometimes' : 'required',
                 Rule::in($jadi ? ['barang_jadi', Barang::NON_STOK] : ['bahan_baku', 'penolong/alat', 'produk_jadi', Barang::SETENGAH_JADI]),

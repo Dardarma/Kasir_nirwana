@@ -108,6 +108,8 @@ Route::put('/sub-barang/delete/{id}', [ControllerSub_barang::class, 'destroy'])-
 
 
 Route::get('/report/pdf', [ReportPdfController::class, 'download'])->name('reports.pdf');
+Route::get('/report/kasir/filter-options', [ReportPdfController::class, 'kasirFilterOptions'])
+    ->middleware('permission:kasir.view')->name('reports.kasir.filter-options');
 
 Route::get('/stok', [ControllerStok::class, 'index'])->middleware('permission:stock.view')->name('stok.index');
 

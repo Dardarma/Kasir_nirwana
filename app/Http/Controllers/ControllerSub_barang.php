@@ -18,14 +18,15 @@ class ControllerSub_barang extends Controller
     {
         $search = $request->input('search');
         $paginate = $request->input('paginate', 10);
-        $customerId = $request->input('customer');
 
         $produk = sub_barang::where('status', 'aktif')
             ->when($search, function ($query, $search) {
-                return $query->where('sub_nama', 'like', '%' . $search . '%');
-            })
-            ->when($customerId, function ($query, $customerId) {
-                return $query->where('customer_id', $customerId);
+                return $query->where(function ($query) use ($search) {
+                    $query->where('sub_nama', 'like', '%' . $search . '%')
+                        ->orWhereHas('customer', function ($query) use ($search) {
+                            $query->where('name', 'like', '%' . $search . '%');
+                        });
+                });
             })
             ->with(['barang', 'customer'])
             ->paginate($paginate)
