@@ -12,11 +12,8 @@
                     @csrf
                     <div class="form-group">
                         <label for="nama_barang">Nama Barang</label>
-                        <select class="form-control" name="barang" id="add_nama_barang">
+                        <select class="form-control select2-remote" name="barang" id="add_nama_barang" data-type="barang" data-placeholder="-- Pilih Barang --">
                             <option value="">-- Pilih Barang --</option>
-                            @foreach($barang as $item)
-                                <option value="{{ $item->id }}" data-satuan="{{ $item->satuan }}" data-non-stok="{{ (int) $item->isNonStok() }}">{{ $item->nama_barang }}</option>
-                            @endforeach
                         </select>
                     </div>
                     <div class="form-group">
@@ -25,11 +22,8 @@
                     </div>
                     <div class="form-group">
                         <label for="add_customer">Customer</label>
-                        <select class="form-control" name="customer" id="add_customer" required>
+                        <select class="form-control select2-remote" name="customer" id="add_customer" data-type="customer" data-placeholder="-- Pilih Customer --" required>
                             <option value="">-- Pilih Customer --</option>
-                            @foreach($customers as $item)
-                                <option value="{{ $item->id }}">{{ $item->name }}</option>
-                            @endforeach
                         </select>
                     </div>
                     <div class="form-group">

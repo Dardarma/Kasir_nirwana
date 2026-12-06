@@ -203,7 +203,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const action = element('td');
         const remove = element('button', {type: 'button', class: 'btn btn-outline-danger'}, 'Hapus Item');
         remove.addEventListener('click', () => { row.remove(); recalculate(); });
-        action.append(remove); row.append(action); body.append(row);
+        action.append(remove); row.append(action); body.prepend(row);
         row.addEventListener('input', recalculate);
         updateItem(true);
     }

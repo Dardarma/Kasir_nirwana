@@ -14,6 +14,42 @@ use Illuminate\Validation\Rule;
 
 class ControllerSub_barang extends Controller
 {
+    public function options(Request $request)
+    {
+        $type = $request->input('type');
+        $search = trim((string) $request->input('q'));
+        $perPage = 20;
+
+        if ($type === 'barang') {
+            $query = Barang::query()
+                ->where('status', 'aktif')
+                ->whereIn('sub_kategori', ['barang_jadi', 'produk_jadi', Barang::NON_STOK])
+                ->when($search, fn ($query) => $query->where('nama_barang', 'like', "%{$search}%"))
+                ->orderBy('nama_barang');
+            $results = $query->paginate($perPage, ['id', 'nama_barang', 'satuan', 'sub_kategori']);
+            $results->getCollection()->transform(fn ($item) => [
+                'id' => $item->id,
+                'text' => $item->nama_barang,
+                'satuan' => $item->satuan,
+                'non_stok' => $item->isNonStok(),
+            ]);
+        } elseif ($type === 'customer') {
+            $results = Customer::query()
+                ->where('status', 'aktif')
+                ->when($search, fn ($query) => $query->where('name', 'like', "%{$search}%"))
+                ->orderBy('name')
+                ->paginate($perPage, ['id', 'name']);
+            $results->getCollection()->transform(fn ($item) => ['id' => $item->id, 'text' => $item->name]);
+        } else {
+            abort(422, 'Jenis pilihan tidak valid.');
+        }
+
+        return response()->json([
+            'results' => $results->items(),
+            'pagination' => ['more' => $results->hasMorePages()],
+        ]);
+    }
+
     public function index(Request $request)
     {
         $search = $request->input('search');
@@ -33,19 +69,8 @@ class ControllerSub_barang extends Controller
             ->withQueryString();
 
             // dd($produk);
-        $barang = Barang::select('id', 'nama_barang', 'satuan', 'sub_kategori')
-            ->where('status', 'aktif')
-            ->whereIn('sub_kategori', ['barang_jadi', 'produk_jadi', Barang::NON_STOK])
-            ->get();
-
-        $customers = Customer::query()
-            ->where('status', 'aktif')
-            ->select('id', 'name')
-            ->orderBy('name')
-            ->get();
-
         $conversions = Satuan::konversiStok();
-        return view('sub-barang.index', compact('produk', 'barang', 'customers', 'conversions'));
+        return view('sub-barang.index', compact('produk', 'conversions'));
     }
 
     public function store(Request $request)

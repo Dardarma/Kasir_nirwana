@@ -101,6 +101,7 @@ Route::put('/pemakaian/delete/{id}', [ControllerPemakaian::class, 'destroy'])->m
 Route::get('/pemakaian/stok-realtime/{barang_id?}', [ControllerPemakaian::class, 'getStokRealtime'])->middleware('permission:pemakaian.create')->name('pemakaian.stok-realtime');
 
 Route::get('/sub-barang', [ControllerSub_barang::class, 'index'])->middleware('permission:sub-barang.view')->name('sub_barang.index');
+Route::get('/sub-barang/options', [ControllerSub_barang::class, 'options'])->middleware('permission:sub-barang.view')->name('sub_barang.options');
 Route::post('/sub-barang', [ControllerSub_barang::class, 'store'])->middleware('permission:sub-barang.create')->name('sub_barang.store');
 Route::put('/sub-barang/{id}', [ControllerSub_barang::class, 'update'])->middleware('permission:sub-barang.update')->name('sub_barang.update');
 Route::put('/sub-barang/delete/{id}', [ControllerSub_barang::class, 'destroy'])->middleware('permission:sub-barang.delete')->name('sub_barang.destroy');

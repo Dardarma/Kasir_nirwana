@@ -82,8 +82,11 @@
                                         <a class="btn btn-warning btn-sm btn-edit" data-toggle="modal" data-target="#edit"
                                             data-id = "{{ $item->id }}" data-barang-id = "{{ $item->barang_id }}"
                                             data-nama-barang = "{{ $item->barang->nama_barang }}"
+                                            data-barang-satuan = "{{ $item->barang->satuan }}"
+                                            data-barang-non-stok = "{{ (int) $item->barang->isNonStok() }}"
                                             data-sub-nama = "{{ $item->sub_nama }}"
                                             data-customer-id = "{{ $item->customer_id }}"
+                                            data-customer-name = "{{ $item->customer?->name ?? '' }}"
                                             data-harga = "{{ $item->harga }}" data-satuan = "{{ $item->satuan }}"><small>Edit</small></a>
                                         <a class="btn btn-danger btn-sm btn-delete" data-toggle="modal"
                                             data-target="#delete" data-id="{{ $item->id }}"
@@ -140,6 +143,40 @@
     <script>
         $(document).ready(function() {
             const conversions = {{ Illuminate\Support\Js::from($conversions) }};
+            $('.select2-remote').each(function () {
+                const select = $(this);
+                select.select2({
+                    theme: 'bootstrap4',
+                    width: '100%',
+                    allowClear: true,
+                    placeholder: select.data('placeholder'),
+                    dropdownParent: select.closest('.modal'),
+                    minimumInputLength: 0,
+                    ajax: {
+                        url: @json(route('sub_barang.options', [], false)),
+                        dataType: 'json',
+                        delay: 250,
+                        data: params => ({
+                            type: select.data('type'),
+                            q: params.term || '',
+                            page: params.page || 1
+                        }),
+                        processResults: response => ({
+                            results: response.results,
+                            pagination: response.pagination
+                        }),
+                        cache: true
+                    }
+                });
+                if (select.data('type') === 'barang') {
+                    select.on('select2:select', function (event) {
+                        const item = event.params.data;
+                        const option = this.options[this.selectedIndex];
+                        option.dataset.satuan = item.satuan;
+                        option.dataset.nonStok = item.non_stok ? '1' : '0';
+                    });
+                }
+            });
             $('#add_satuan_select, #satuan').on('change', function() {
                 const conversion = conversions[this.value];
                 const input = this.form.querySelector('[data-konversi]');
@@ -182,9 +219,13 @@
                 });
 
                 // Set values to existing form fields dengan ID asli
-                $('#nama_barang').val(barang_id).trigger('change');
+                $('#nama_barang, #customer').find('option').not('[value=""]').remove();
+                const barangOption = new Option($(this).data('nama-barang'), barang_id, true, true);
+                barangOption.dataset.satuan = $(this).data('barang-satuan');
+                barangOption.dataset.nonStok = String($(this).data('barang-non-stok'));
+                $('#nama_barang').append(barangOption).trigger('change');
                 $('#sub_nama').val(sub_nama); // Nama sub barang
-                $('#customer').val(customer_id);
+                $('#customer').append(new Option($(this).data('customer-name'), customer_id, true, true)).trigger('change');
                 $('#satuan').val(satuan); // Set satuan
                 $('#harga').val(harga);
 
