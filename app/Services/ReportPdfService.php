@@ -208,36 +208,11 @@ class ReportPdfService
             $pages[] = $content;
         }
 
-        // Embed logo as a compressed RGB image so the PDF is self-contained.
-        $logoPath = public_path('dist/img/nirwana.png');
-        $logo = function_exists('imagecreatefrompng') ? @imagecreatefrompng($logoPath) : false;
-        $logoObject = '';
-        if ($logo !== false) {
-            $width = imagesx($logo);
-            $height = imagesy($logo);
-            $rgb = '';
-            for ($y = 0; $y < $height; $y++) {
-                for ($x = 0; $x < $width; $x++) {
-                    $rgba = imagecolorat($logo, $x, $y);
-                    $alpha = ($rgba >> 24) & 0x7F;
-                    $factor = 1 - ($alpha / 127);
-                    $rgb .= chr((int) ((((($rgba >> 16) & 0xFF) * $factor) + 255 * (1 - $factor))))
-                        . chr((int) ((((($rgba >> 8) & 0xFF) * $factor) + 255 * (1 - $factor))))
-                        . chr((int) (((($rgba & 0xFF) * $factor) + 255 * (1 - $factor))));
-                }
-            }
-            imagedestroy($logo);
-            $compressedLogo = gzcompress($rgb);
-            $logoObject = '<< /Type /XObject /Subtype /Image /Width ' . $width . ' /Height ' . $height
-                . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ' . strlen($compressedLogo)
-                . ">>\nstream\n" . $compressedLogo . "\nendstream";
-        } else {
-            // Keep the PDF structurally valid on hosts without PHP GD.
-            $compressedLogo = gzcompress("\xFF\xFF\xFF");
-            $logoObject = '<< /Type /XObject /Subtype /Image /Width 1 /Height 1'
-                . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ' . strlen($compressedLogo)
-                . ">>\nstream\n" . $compressedLogo . "\nendstream";
-        }
+        // Decode the PNG with PHP zlib so PDF generation does not require GD.
+        [$width, $height, $compressedLogo] = $this->loadLogoPixels();
+        $logoObject = '<< /Type /XObject /Subtype /Image /Width ' . $width . ' /Height ' . $height
+            . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ' . strlen($compressedLogo)
+            . ">>\nstream\n" . $compressedLogo . "\nendstream";
 
         $objects = [
             '<< /Type /Catalog /Pages 2 0 R >>',
@@ -347,21 +322,7 @@ class ReportPdfService
 
     private function assemblePdf(string $content, int $pageWidth = 595, int $pageHeight = 842): string
     {
-        $logo = function_exists('imagecreatefrompng')
-            ? @imagecreatefrompng(public_path('dist/img/nirwana.png'))
-            : false;
-        $pixels = '';
-        if ($logo !== false) {
-            $w = imagesx($logo); $h = imagesy($logo);
-            for ($y = 0; $y < $h; $y++) for ($x = 0; $x < $w; $x++) {
-                $rgba = imagecolorat($logo, $x, $y); $a = (($rgba >> 24) & 0x7F) / 127;
-                $pixels .= chr((int) (((($rgba >> 16) & 255) * (1 - $a)) + 255 * $a))
-                    . chr((int) (((($rgba >> 8) & 255) * (1 - $a)) + 255 * $a))
-                    . chr((int) ((($rgba & 255) * (1 - $a)) + 255 * $a));
-            }
-            imagedestroy($logo);
-        } else { $w = 1; $h = 1; $pixels = "\xFF\xFF\xFF"; }
-        $image = gzcompress($pixels);
+        [$w, $h, $image] = $this->loadLogoPixels();
         $objects = [
             '<< /Type /Catalog /Pages 2 0 R >>',
             '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -376,5 +337,77 @@ class ReportPdfService
         $xref = strlen($pdf); $pdf .= "xref\n0 8\n0000000000 65535 f \n";
         foreach (array_slice($offsets, 1) as $offset) $pdf .= sprintf('%010d 00000 n ', $offset) . "\n";
         return $pdf . "trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n{$xref}\n%%EOF";
+    }
+
+    /** @return array{int, int, string} */
+    private function loadLogoPixels(): array
+    {
+        $png = @file_get_contents(public_path('dist/img/nirwana.png'));
+        if ($png === false || substr($png, 0, 8) !== "\x89PNG\r\n\x1A\n") {
+            $rgb = "\xFF\xFF\xFF";
+            return [1, 1, gzcompress($rgb)];
+        }
+
+        $offset = 8; $width = 0; $height = 0; $bitDepth = 0; $colorType = 0; $idat = '';
+        while ($offset + 8 <= strlen($png)) {
+            $length = unpack('N', substr($png, $offset, 4))[1];
+            $type = substr($png, $offset + 4, 4);
+            $data = substr($png, $offset + 8, $length);
+            $offset += 12 + $length;
+            if ($type === 'IHDR') {
+                $header = unpack('Nwidth/Nheight/Cbit/Ccolor/Ccompression/Cfilter/Cinterlace', $data);
+                $width = $header['width']; $height = $header['height'];
+                $bitDepth = $header['bit']; $colorType = $header['color'];
+                if ($header['interlace'] !== 0) break;
+            } elseif ($type === 'IDAT') {
+                $idat .= $data;
+            } elseif ($type === 'IEND') {
+                break;
+            }
+        }
+
+        // The supplied Nirwana logo is an 8-bit, non-interlaced RGBA PNG.
+        if ($width < 1 || $height < 1 || $bitDepth !== 8 || $colorType !== 6 || !function_exists('gzuncompress')) {
+            return [1, 1, gzcompress("\xFF\xFF\xFF")];
+        }
+        $raw = @gzuncompress($idat);
+        if ($raw === false) return [1, 1, gzcompress("\xFF\xFF\xFF")];
+
+        $bytesPerPixel = 4; $rowBytes = $width * $bytesPerPixel; $position = 0; $previous = array_fill(0, $rowBytes, 0); $rgb = '';
+        for ($row = 0; $row < $height; $row++) {
+            $filter = ord($raw[$position++]); $current = [];
+            for ($i = 0; $i < $rowBytes; $i++) {
+                $filtered = ord($raw[$position++]);
+                $left = $i >= $bytesPerPixel ? $current[$i - $bytesPerPixel] : 0;
+                $above = $previous[$i];
+                $upperLeft = $i >= $bytesPerPixel ? $previous[$i - $bytesPerPixel] : 0;
+                $predictor = match ($filter) {
+                    1 => $left,
+                    2 => $above,
+                    3 => intdiv($left + $above, 2),
+                    4 => $this->paethPredictor($left, $above, $upperLeft),
+                    default => 0,
+                };
+                $current[$i] = ($filtered + $predictor) & 0xFF;
+            }
+            for ($i = 0; $i < $rowBytes; $i += 4) {
+                $alpha = $current[$i + 3] / 255;
+                $rgb .= chr((int) round($current[$i] * $alpha + 255 * (1 - $alpha)))
+                    . chr((int) round($current[$i + 1] * $alpha + 255 * (1 - $alpha)))
+                    . chr((int) round($current[$i + 2] * $alpha + 255 * (1 - $alpha)));
+            }
+            $previous = $current;
+        }
+        return [$width, $height, gzcompress($rgb)];
+    }
+
+    private function paethPredictor(int $left, int $above, int $upperLeft): int
+    {
+        $estimate = $left + $above - $upperLeft;
+        $leftDistance = abs($estimate - $left);
+        $aboveDistance = abs($estimate - $above);
+        $upperLeftDistance = abs($estimate - $upperLeft);
+        if ($leftDistance <= $aboveDistance && $leftDistance <= $upperLeftDistance) return $left;
+        return $aboveDistance <= $upperLeftDistance ? $above : $upperLeft;
     }
 }
