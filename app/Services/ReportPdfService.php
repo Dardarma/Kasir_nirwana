@@ -113,15 +113,10 @@ class ReportPdfService
     {
         $pageWidth = 595;
         $pageHeight = 842;
-        // Sale rows can have extra item-detail lines, so keep pages shorter to avoid clipping.
-        $chunks = array_chunk($lines, $title === 'PENJUALAN' ? 20 : 62);
-        if ($title === 'PENJUALAN') {
-            foreach (array_keys($chunks) as $pageIndex) {
-                if ($pageIndex > 0 && isset($chunks[$pageIndex][0]) && str_starts_with($chunks[$pageIndex][0], '     - ')) {
-                    array_unshift($chunks[$pageIndex], array_pop($chunks[$pageIndex - 1]));
-                }
-            }
-        }
+        // Keep each sale record with all of its item rows and transaction total.
+        $chunks = $title === 'PENJUALAN'
+            ? $this->chunkSalesLines($lines)
+            : array_chunk($lines, 62);
         $pages = [];
         foreach ($chunks as $pageIndex => $chunk) {
             if ($pageIndex > 0) {
@@ -248,6 +243,53 @@ class ReportPdfService
     private function formatTanggal(?string $tanggal, string $fallback = '-'): string
     {
         return $tanggal ? Carbon::parse($tanggal)->locale('id')->translatedFormat('d F Y') : $fallback;
+    }
+
+    private function chunkSalesLines(array $lines): array
+    {
+        if ($lines === []) return [[]];
+        $header = array_shift($lines);
+        $pages = [[$header]];
+        $pageIndex = 0;
+        $usedHeight = 22; // Header row height.
+
+        for ($index = 0, $count = count($lines); $index < $count;) {
+            $line = $lines[$index];
+            if (preg_match('/^\s*\d+\s+\S/', $line)) {
+                $group = [$line];
+                $groupHeight = 0;
+                $index++;
+                while ($index < $count && (str_starts_with($lines[$index], '     - ') || str_starts_with($lines[$index], '     = TOTAL|'))) {
+                    $group[] = $lines[$index];
+                    $groupHeight += str_starts_with($lines[$index], '     - ') ? 19 : 21;
+                    $index++;
+                }
+
+                if ($usedHeight + $groupHeight > 650 && count($pages[$pageIndex]) > 1) {
+                    $pages[] = [];
+                    $pageIndex++;
+                    $usedHeight = 22;
+                }
+                $pages[$pageIndex] = array_merge($pages[$pageIndex], $group);
+                $usedHeight += $groupHeight;
+                continue;
+            }
+
+            if (str_starts_with($line, 'TOTAL TRANSAKSI')) {
+                if ($usedHeight + 22 > 650 && count($pages[$pageIndex]) > 1) {
+                    $pages[] = [];
+                    $pageIndex++;
+                    $usedHeight = 22;
+                }
+                $pages[$pageIndex][] = $line;
+                $usedHeight += 22;
+            } elseif (trim($line) !== '' && strspn(trim($line), '-') !== strlen(trim($line))) {
+                $pages[$pageIndex][] = $line;
+            }
+            $index++;
+        }
+
+        return $pages;
     }
 
     private function generateCustomerInvoice(array $filters): array
