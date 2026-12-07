@@ -353,8 +353,9 @@ class ReportPdfService
         $text(28, $y, 'Total', 9, 'F2');
         $text(468, $y, format_rupiah($total), 9, 'F2');
         $y -= 38;
-        $text(28, $y, 'Pembayaran: ' . ucfirst($transactions->first()?->metode_pembayaran ?? '-'), 9);
-        $text(468, $y, $paid >= $total ? 'Lunas' : 'Tertunda', 9);
+        $metodePembayaran = ucfirst($transactions->first()?->metode_pembayaran ?? '-');
+        $statusPembayaran = $paid >= $total ? 'Lunas' : 'Tertunda';
+        $text(28, $y, 'Pembayaran: ' . $metodePembayaran . ' (' . $statusPembayaran . ')', 9);
         $text(420, 105, 'Tertanda,', 8);
         $text(420, 65, auth()->user()?->name ?? 'Kasir', 9);
         $text(420, 52, 'dicetak pada ' . now()->locale('id')->translatedFormat('d/m/Y'), 7);
