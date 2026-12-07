@@ -78,7 +78,7 @@
 
             function syncPdfFormat() {
                 const invoice = format.val() === 'invoice';
-                customerGroup.toggle(invoice);
+                customerGroup.show();
                 customer.prop('required', invoice);
                 if (invoice) barang.val(null).trigger('change').prop('disabled', true);
                 else barang.prop('disabled', !customer.val());
