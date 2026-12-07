@@ -6,6 +6,7 @@ use App\Models\Barang;
 use App\Models\Customer;
 use App\Models\sub_barang;
 use App\Models\Transaksi;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class ReportPdfService
@@ -14,12 +15,16 @@ class ReportPdfService
     public function generate(array $filters): array
     {
         $jenis = $filters['jenis'];
+        $format = $filters['format'] ?? 'laporan';
+        if ($jenis === 'kasir' && $format === 'invoice') {
+            return $this->generateCustomerInvoice($filters);
+        }
         $bulan = (int) ($filters['bulan'] ?? now()->month);
         $tahun = (int) ($filters['tahun'] ?? now()->year);
-        $judul = strtoupper(str_replace('-', ' ', $jenis));
+        $judul = $jenis === 'kasir' ? 'PENJUALAN' : strtoupper(str_replace('-', ' ', $jenis));
         $dariModal = ($filters['sumber'] ?? null) === 'transaksi' && in_array($jenis, ['kasir', 'pembelian', 'pemakaian', 'produksi'], true);
         $periode = $jenis === 'stok' ? 'Stok saat ini' : ($dariModal
-            ? 'Tanggal: ' . ($filters['tanggal_dari'] ?? 'Awal') . ' s/d ' . ($filters['tanggal_sampai'] ?? 'Akhir')
+            ? 'Tanggal: ' . $this->formatTanggal($filters['tanggal_dari'] ?? null, 'Awal') . ' s/d ' . $this->formatTanggal($filters['tanggal_sampai'] ?? null, 'Akhir')
             : sprintf('Periode %02d/%04d', $bulan, $tahun));
         $lines = [];
 
@@ -42,7 +47,7 @@ class ReportPdfService
                 ->groupByRaw('DATE(tanggal)')->orderBy('hari')->get();
             $lines[] = sprintf('%-14s %20s %20s %20s', 'Tanggal', 'Pemasukan', 'Pengeluaran', 'Laba/Rugi');
             foreach ($rows as $row) {
-                $lines[] = sprintf('%-14s %20s %20s %20s', $row->hari, format_rupiah($row->pemasukan), format_rupiah($row->pengeluaran), format_rupiah($row->pemasukan - $row->pengeluaran));
+                $lines[] = sprintf('%-14s %20s %20s %20s', $this->formatTanggal($row->hari), format_rupiah($row->pemasukan), format_rupiah($row->pengeluaran), format_rupiah($row->pemasukan - $row->pengeluaran));
             }
             $lines[] = str_repeat('-', 82);
             $lines[] = sprintf('%-14s %20s %20s %20s', 'TOTAL', format_rupiah($rows->sum('pemasukan')), format_rupiah($rows->sum('pengeluaran')), format_rupiah($rows->sum('pemasukan') - $rows->sum('pengeluaran')));
@@ -80,13 +85,14 @@ class ReportPdfService
             }
             foreach ($rows as $index => $row) {
                 $lines[] = match ($jenis) {
-                    'kasir' => sprintf('%-4d %-28s %-20s %-12s %15s %-12s', $index + 1, mb_strimwidth($row->kode_transaksi, 0, 28), mb_strimwidth($row->customerData?->name ?? $row->customer ?? '-', 0, 20), $row->tanggal, format_rupiah($row->total_bayar), $row->status_pembayaran),
-                    'pembelian' => sprintf('%-4d %-30s %-14s %18s %-12s', $index + 1, mb_strimwidth($row->kode_transaksi, 0, 30), $row->tanggal, format_rupiah($row->total_bayar), $row->status_pembayaran),
-                    default => sprintf('%-4d %-35s %-14s', $index + 1, mb_strimwidth($row->kode_transaksi, 0, 35), $row->tanggal),
+                    'kasir' => sprintf('%-4d %-28s %-20s %-12s %15s %-12s', $index + 1, mb_strimwidth($row->kode_transaksi, 0, 28), mb_strimwidth($row->customerData?->name ?? $row->customer ?? '-', 0, 20), Carbon::parse($row->tanggal)->format('d/m/Y'), format_rupiah($row->total_bayar), $row->status_pembayaran),
+                    'pembelian' => sprintf('%-4d %-30s %-14s %18s %-12s', $index + 1, mb_strimwidth($row->kode_transaksi, 0, 30), $this->formatTanggal($row->tanggal), format_rupiah($row->total_bayar), $row->status_pembayaran),
+                    default => sprintf('%-4d %-35s %-14s', $index + 1, mb_strimwidth($row->kode_transaksi, 0, 35), $this->formatTanggal($row->tanggal)),
                 };
                 foreach ($row->transaksiDetail as $detail) {
-                    $lines[] = '     - ' . mb_strimwidth($detail->nama_barang ?? '-', 0, 55) . ' (' . format_jumlah($detail->jumlah) . ' ' . $detail->satuan . ')';
+                    $lines[] = '     - ' . mb_strimwidth($detail->nama_barang ?? '-', 0, 42) . ' (' . format_jumlah($detail->jumlah) . ' ' . $detail->satuan . ') | ' . format_rupiah($detail->subtotal);
                 }
+                $lines[] = '     = TOTAL|' . format_rupiah($row->total_bayar) . '|' . $row->status_pembayaran;
             }
             $lines[] = str_repeat('-', 90);
             $lines[] = $monetary
@@ -105,38 +111,141 @@ class ReportPdfService
 
     private function makePdf(string $title, string $period, array $lines): string
     {
-        $chunks = array_chunk($lines, 40);
+        $pageWidth = 595;
+        $pageHeight = 842;
+        // Sale rows can have extra item-detail lines, so keep pages shorter to avoid clipping.
+        $chunks = array_chunk($lines, $title === 'PENJUALAN' ? 20 : 62);
+        if ($title === 'PENJUALAN') {
+            foreach (array_keys($chunks) as $pageIndex) {
+                if ($pageIndex > 0 && isset($chunks[$pageIndex][0]) && str_starts_with($chunks[$pageIndex][0], '     - ')) {
+                    array_unshift($chunks[$pageIndex], array_pop($chunks[$pageIndex - 1]));
+                }
+            }
+        }
         $pages = [];
         foreach ($chunks as $pageIndex => $chunk) {
             if ($pageIndex > 0) {
                 array_unshift($chunk, $lines[0]);
             }
             $content = '';
-            $write = function (int $x, int $y, string $value, int $size = 9) use (&$content): void {
+            $write = function (int $x, int $y, string $value, int $size = 9, string $font = 'F1') use (&$content): void {
                 $value = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $value) ?: $value;
                 $value = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $value);
-                $content .= "BT /F1 {$size} Tf 1 0 0 1 {$x} {$y} Tm ({$value}) Tj ET\n";
+                $content .= "BT /{$font} {$size} Tf 1 0 0 1 {$x} {$y} Tm ({$value}) Tj ET\n";
             };
-            $write(35, 550, 'NIRWANA | LAPORAN ' . $title, 15);
-            $write(35, 528, $period . ' | Dicetak: ' . now()->format('d-m-Y H:i'));
-            $content .= "0.6 w 35 516 m 807 516 l S\n";
+            // Header mengikuti nota contoh: logo dan identitas di kiri, judul/periode di kanan.
+            $content .= "q 64 0 0 54 22 770 cm /Logo Do Q\n";
+            $write(94, 809, 'UKM Nirwana', 13, 'F2');
+            $write(94, 795, 'Jl. A. Yani Gg. Serayu 2 No.02 RT02,', 7);
+            $write(94, 785, 'RW.04, Winong, Kecamatan Pati Kota,', 7);
+            $write(94, 775, 'Pati Regency, Central Java 59112', 7);
+            $write(330, 811, 'LAPORAN ' . $title, 12, 'F2');
+            $write(330, 796, explode(' | ', $period, 2)[0], 7);
+            $write(330, 784, 'Dicetak: ' . now()->locale('id')->translatedFormat('d F Y H:i'), 7);
+            $content .= "0.6 w 12 755 m 583 755 l S\n";
+            $rowY = 729;
+            $saleRow = null;
+            $saleStripe = 0;
             foreach ($chunk as $index => $line) {
-                $write(35, 495 - $index * 10, $line, 8);
+                if ($title === 'PENJUALAN') {
+                    if ($index === 0) {
+                        $content .= "0.90 g 20 " . ($rowY - 5) . " 555 19 re f 0 g\n";
+                        foreach ([[26, 'No'], [49, 'Kode Transaksi'], [145, 'Pelanggan'], [220, 'Item'], [365, 'Harga'], [445, 'Tanggal'], [520, 'Status']] as [$x, $label]) {
+                            $write($x, $rowY, $label, 6, 'F2');
+                        }
+                        $rowY -= 22;
+                        continue;
+                    }
+                    if (str_starts_with($line, '     - ')) {
+                        [$itemName, $itemPrice] = array_pad(explode(' | ', trim($line), 2), 2, '');
+                        if ($saleStripe++ % 2 === 1) $content .= "0.96 g 20 " . ($rowY - 5) . " 555 19 re f 0 g\n";
+                        $write(26, $rowY, $saleRow['no'], 6);
+                        $write(49, $rowY, $saleRow['code'], 6);
+                        $write(145, $rowY, mb_strimwidth($saleRow['customer'], 0, 18), 6);
+                        $write(220, $rowY, mb_strimwidth($itemName, 0, 37), 6);
+                        $write(365, $rowY, $itemPrice, 6);
+                        $write(445, $rowY, $saleRow['date'], 6);
+                        $rowY -= 19;
+                        continue;
+                    }
+                    if (str_starts_with($line, '     = TOTAL|')) {
+                        [, $transactionTotal, $transactionStatus] = array_pad(explode('|', trim($line), 3), 3, '');
+                        $content .= "0.96 g 20 " . ($rowY - 5) . " 555 19 re f 0 g\n";
+                        $write(49, $rowY, 'TOTAL', 6, 'F2');
+                        $write(365, $rowY, $transactionTotal, 6, 'F2');
+                        $write(520, $rowY, ucfirst(str_replace('_', ' ', $transactionStatus)), 6, 'F2');
+                        $rowY -= 21;
+                        $saleRow = null;
+                        continue;
+                    }
+                    if (str_starts_with($line, 'TOTAL TRANSAKSI')) {
+                        $content .= "0.96 g 20 " . ($rowY - 5) . " 555 19 re f 0 g\n";
+                        $write(26, $rowY, 'TOTAL TRANSAKSI', 6, 'F2');
+                        $write(365, $rowY, trim(substr($line, 67)), 6, 'F2');
+                        $rowY -= 22;
+                        continue;
+                    }
+                    if (trim($line) === '' || strspn(trim($line), '-') === strlen(trim($line))) continue;
+                    $saleRow = [
+                        'no' => trim(substr($line, 0, 4)),
+                        'code' => trim(substr($line, 5, 28)),
+                        'customer' => trim(substr($line, 34, 20)),
+                        'date' => trim(substr($line, 55, 12)),
+                        'status' => trim(substr($line, 84, 12)),
+                    ];
+                    continue;
+                }
+                $y = 729 - $index * 11;
+                if ($index === 0) {
+                    $content .= "0.90 g 20 " . ($y - 4) . " 555 17 re f 0 g\n";
+                    $write(26, $y, mb_strimwidth($line, 0, 96), 6, 'F2');
+                } else {
+                    if ($index % 2 === 0) $content .= "0.96 g 20 " . ($y - 4) . " 555 17 re f 0 g\n";
+                    $write(26, $y, mb_strimwidth($line, 0, 96), 6);
+                }
             }
-            $write(750, 25, 'Hal. ' . ($pageIndex + 1));
+            $write(530, 18, 'Hal. ' . ($pageIndex + 1), 7);
             $pages[] = $content;
+        }
+
+        // Embed logo as a compressed RGB image so the PDF is self-contained.
+        $logoPath = public_path('dist/img/nirwana.png');
+        $logo = @imagecreatefrompng($logoPath);
+        $logoObject = '';
+        if ($logo !== false) {
+            $width = imagesx($logo);
+            $height = imagesy($logo);
+            $rgb = '';
+            for ($y = 0; $y < $height; $y++) {
+                for ($x = 0; $x < $width; $x++) {
+                    $rgba = imagecolorat($logo, $x, $y);
+                    $alpha = ($rgba >> 24) & 0x7F;
+                    $factor = 1 - ($alpha / 127);
+                    $rgb .= chr((int) ((((($rgba >> 16) & 0xFF) * $factor) + 255 * (1 - $factor))))
+                        . chr((int) ((((($rgba >> 8) & 0xFF) * $factor) + 255 * (1 - $factor))))
+                        . chr((int) (((($rgba & 0xFF) * $factor) + 255 * (1 - $factor))));
+                }
+            }
+            imagedestroy($logo);
+            $compressedLogo = gzcompress($rgb);
+            $logoObject = '<< /Type /XObject /Subtype /Image /Width ' . $width . ' /Height ' . $height
+                . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ' . strlen($compressedLogo)
+                . ">>\nstream\n" . $compressedLogo . "\nendstream";
         }
 
         $objects = [
             '<< /Type /Catalog /Pages 2 0 R >>',
             '',
             '<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>',
+            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
         ];
+        if ($logoObject !== '') $objects[] = $logoObject;
+        $logoRef = $logoObject !== '' ? ' /XObject << /Logo 5 0 R >>' : '';
         $kids = [];
         foreach ($pages as $content) {
             $pageId = count($objects) + 1;
             $kids[] = "{$pageId} 0 R";
-            $objects[] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R >> >> /Contents " . ($pageId + 1) . ' 0 R >>';
+            $objects[] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {$pageWidth} {$pageHeight}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>{$logoRef} >> /Contents " . ($pageId + 1) . ' 0 R >>';
             $objects[] = '<< /Length ' . strlen($content) . ">>\nstream\n{$content}\nendstream";
         }
         $objects[1] = '<< /Type /Pages /Kids [' . implode(' ', $kids) . '] /Count ' . count($kids) . ' >>';
@@ -153,5 +262,107 @@ class ReportPdfService
             $pdf .= sprintf('%010d 00000 n ', $offset) . "\n";
         }
         return $pdf . "trailer\n<< /Size " . (count($objects) + 1) . " /Root 1 0 R >>\nstartxref\n{$xref}\n%%EOF";
+    }
+
+    private function formatTanggal(?string $tanggal, string $fallback = '-'): string
+    {
+        return $tanggal ? Carbon::parse($tanggal)->locale('id')->translatedFormat('d F Y') : $fallback;
+    }
+
+    private function generateCustomerInvoice(array $filters): array
+    {
+        $customer = Customer::findOrFail($filters['customer_id']);
+        $transactions = Transaksi::with('transaksiDetail')
+            ->where('jenis_transaksi', 'penjualan')->where('status', 'aktif')
+            ->where('customer_id', $customer->id)
+            ->when($filters['transaction_id'] ?? null, fn ($q, $id) => $q->whereKey($id))
+            ->when($filters['tanggal_dari'] ?? null, fn ($q, $date) => $q->whereDate('tanggal', '>=', $date))
+            ->when($filters['tanggal_sampai'] ?? null, fn ($q, $date) => $q->whereDate('tanggal', '<=', $date))
+            ->orderBy('tanggal')->orderBy('id')->get();
+        $items = $transactions->flatMap(fn ($transaction) => $transaction->transaksiDetail)
+            ->groupBy(fn ($item) => implode('|', [$item->nama_barang, $item->satuan, $item->harga_satuan]))
+            ->map(function ($group) {
+                $item = $group->first();
+                return ['name' => $item->nama_barang, 'unit' => $item->satuan,
+                    'quantity' => $group->sum('jumlah'), 'price' => $item->harga_satuan,
+                    'subtotal' => $group->sum('subtotal')];
+            })->values();
+        $total = $transactions->sum('total_bayar');
+        $paid = $transactions->sum('customer_bayar');
+        $period = ($filters['tanggal_dari'] ?? null) ? Carbon::parse($filters['tanggal_dari'])->format('d/m/Y') : 'Awal';
+        $period .= ' s/d ' . (($filters['tanggal_sampai'] ?? null) ? Carbon::parse($filters['tanggal_sampai'])->format('d/m/Y') : 'Akhir');
+
+        $content = '';
+        $text = function (int $x, int $y, string $value, int $size = 9, string $font = 'F1') use (&$content): void {
+            $value = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $value) ?: $value;
+            $value = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $value);
+            $content .= "BT /{$font} {$size} Tf 1 0 0 1 {$x} {$y} Tm ({$value}) Tj ET\n";
+        };
+        $content .= "q 75 0 0 55 20 350 cm /Logo Do Q\n";
+        $text(103, 389, 'UKM Nirwana', 13, 'F2');
+        $text(103, 375, 'Jl. A. Yani Gg. Serayu 2 No.02 RT02,', 7);
+        $text(103, 365, 'RW.04, Winong, Kecamatan Pati Kota,', 7);
+        $text(103, 355, 'Pati Regency, Central Java 59112', 7);
+        $text(370, 391, 'NOTA PENJUALAN', 12, 'F2');
+        $text(370, 376, $transactions->first()?->kode_transaksi ?? 'Tidak ada transaksi', 8);
+        $text(370, 364, 'Periode: ' . $period, 7);
+        $text(370, 351, mb_strimwidth($customer->name, 0, 35), 10);
+        $content .= "0.6 w 12 342 m 583 342 l S\n0.90 g 20 279 555 28 re f 0 g\n";
+        $text(28, 290, 'Barang/Jasa', 8, 'F2');
+        $text(225, 290, 'Jumlah', 8, 'F2');
+        $text(330, 290, 'Harga Satuan', 8, 'F2');
+        $text(468, 290, 'Sub Total', 8, 'F2');
+        $y = 262;
+        foreach ($items as $index => $item) {
+            if ($y < 115) break;
+            if ($index % 2 === 1) $content .= "0.96 g 20 " . ($y - 8) . " 555 24 re f 0 g\n";
+            $text(28, $y, mb_strimwidth($item['name'], 0, 36));
+            $text(225, $y, format_jumlah($item['quantity']) . ' ' . $item['unit']);
+            $text(330, $y, format_rupiah($item['price']));
+            $text(468, $y, format_rupiah($item['subtotal']));
+            $y -= 27;
+        }
+        $y -= 7;
+        $text(28, $y, 'Total', 9, 'F2');
+        $text(468, $y, format_rupiah($total), 9, 'F2');
+        $y -= 38;
+        $text(28, $y, 'Pembayaran: ' . ucfirst($transactions->first()?->metode_pembayaran ?? '-'), 9);
+        $text(468, $y, $paid >= $total ? 'Lunas' : 'Tertunda', 9);
+        $text(420, 105, 'Tertanda,', 8);
+        $text(420, 65, auth()->user()?->name ?? 'Kasir', 9);
+        $text(420, 52, 'dicetak pada ' . now()->locale('id')->translatedFormat('d/m/Y'), 7);
+        $pdf = $this->assemblePdf($content, 595, 420);
+        return ['content' => $pdf, 'filename' => 'invoice-penjualan-' . $customer->id . '.pdf'];
+    }
+
+    private function assemblePdf(string $content, int $pageWidth = 595, int $pageHeight = 842): string
+    {
+        $logo = @imagecreatefrompng(public_path('dist/img/nirwana.png'));
+        $pixels = '';
+        if ($logo !== false) {
+            $w = imagesx($logo); $h = imagesy($logo);
+            for ($y = 0; $y < $h; $y++) for ($x = 0; $x < $w; $x++) {
+                $rgba = imagecolorat($logo, $x, $y); $a = (($rgba >> 24) & 0x7F) / 127;
+                $pixels .= chr((int) (((($rgba >> 16) & 255) * (1 - $a)) + 255 * $a))
+                    . chr((int) (((($rgba >> 8) & 255) * (1 - $a)) + 255 * $a))
+                    . chr((int) ((($rgba & 255) * (1 - $a)) + 255 * $a));
+            }
+            imagedestroy($logo);
+        } else { $w = 1; $h = 1; $pixels = "\xFF\xFF\xFF"; }
+        $image = gzcompress($pixels);
+        $objects = [
+            '<< /Type /Catalog /Pages 2 0 R >>',
+            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {$pageWidth} {$pageHeight}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /XObject << /Logo 6 0 R >> >> /Contents 7 0 R >>",
+            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+            '<< /Type /XObject /Subtype /Image /Width ' . $w . ' /Height ' . $h . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ' . strlen($image) . ">>\nstream\n" . $image . "\nendstream",
+            '<< /Length ' . strlen($content) . ">>\nstream\n{$content}\nendstream",
+        ];
+        $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n"; $offsets = [0];
+        foreach ($objects as $index => $object) { $offsets[] = strlen($pdf); $pdf .= ($index + 1) . " 0 obj\n{$object}\nendobj\n"; }
+        $xref = strlen($pdf); $pdf .= "xref\n0 8\n0000000000 65535 f \n";
+        foreach (array_slice($offsets, 1) as $offset) $pdf .= sprintf('%010d 00000 n ', $offset) . "\n";
+        return $pdf . "trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n{$xref}\n%%EOF";
     }
 }

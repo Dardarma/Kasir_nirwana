@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use App\Models\Barang;
 use App\Services\NotaPdfService;
+use App\Services\ReportPdfService;
 use App\Models\Transaksi;
 use App\Models\Transaksi_detail;
 use App\Models\Stok_keluar;
@@ -222,11 +223,19 @@ class KasirController extends Controller
         }
     }
 
-    public function downloadNota($id, NotaPdfService $notaPdf)
+    public function downloadNota(Request $request, $id, NotaPdfService $notaPdf, ReportPdfService $reportPdf)
     {
         $transaksi = Transaksi::with(['transaksiDetail', 'customerData'])
             ->where('jenis_transaksi', 'penjualan')
             ->findOrFail($id);
+
+        if ($request->query('format') === 'invoice') {
+            $document = $reportPdf->generate([
+                'jenis' => 'kasir', 'format' => 'invoice', 'customer_id' => $transaksi->customer_id,
+                'transaction_id' => $transaksi->id,
+            ]);
+            return response()->streamDownload(fn () => print($document['content']), $document['filename'], ['Content-Type' => 'application/pdf']);
+        }
 
         $pdf = $notaPdf->generate($transaksi);
         $filename = 'nota-' . $transaksi->kode_transaksi . '.pdf';

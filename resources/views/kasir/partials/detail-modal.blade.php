@@ -85,7 +85,8 @@
                 @if (auth()->user()->hasPermission('kasir.delete'))
                     <button type="button" class="btn btn-danger mr-auto" id="transaction-delete-open" hidden>Hapus</button>
                 @endif
-                <a class="btn btn-outline-danger" id="btn-detail-cetak-nota" href="#" target="_blank" rel="noopener"><i class="fas fa-print mr-1"></i> Cetak Struk</a>
+                <a class="btn btn-outline-secondary" id="btn-detail-cetak-struk" href="#" target="_blank" rel="noopener"><i class="fas fa-receipt mr-1"></i> Cetak Struk</a>
+                <a class="btn btn-outline-danger" id="btn-detail-cetak-invoice" href="#" target="_blank" rel="noopener"><i class="fas fa-file-invoice mr-1"></i> Cetak Invoice</a>
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
                 <button type="button" class="btn btn-success" id="btn-update-bayar">Update Pembayaran</button>
             </div>

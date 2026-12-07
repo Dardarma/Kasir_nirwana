@@ -22,6 +22,15 @@
                 <div class="modal-body">
                     <input type="hidden" name="jenis" value="{{ $jenis }}">
                     <input type="hidden" name="sumber" value="transaksi">
+                    @if ($jenis === 'kasir')
+                        <div class="form-group">
+                            <label for="pdf-format">Jenis PDF</label>
+                            <select id="pdf-format" name="format" class="form-control" required>
+                                <option value="laporan">Laporan penjualan</option>
+                                <option value="invoice">Invoice customer</option>
+                            </select>
+                        </div>
+                    @endif
                     <div class="form-group">
                         <label for="pdf-tanggal-dari">Tanggal dari</label>
                         <input id="pdf-tanggal-dari" name="tanggal_dari" type="date" class="form-control" value="{{ request('tanggal_dari') }}">
@@ -31,7 +40,7 @@
                         <input id="pdf-tanggal-sampai" name="tanggal_sampai" type="date" class="form-control" value="{{ request('tanggal_sampai') }}">
                     </div>
                     @if ($jenis === 'kasir')
-                        <div class="form-group">
+                        <div class="form-group" id="pdf-customer-group">
                             <label for="pdf-pelanggan">Pelanggan</label>
                             <select id="pdf-pelanggan" name="customer_id" class="form-control">
                                 <option value="">Semua pelanggan</option>
@@ -63,7 +72,17 @@
             const modal = $('#modal-laporan-pdf');
             const customer = $('#pdf-pelanggan');
             const barang = $('#pdf-barang');
+            const format = $('#pdf-format');
+            const customerGroup = $('#pdf-customer-group');
             let barangRequest;
+
+            function syncPdfFormat() {
+                const invoice = format.val() === 'invoice';
+                customerGroup.toggle(invoice);
+                customer.prop('required', invoice);
+                if (invoice) barang.val(null).trigger('change').prop('disabled', true);
+                else barang.prop('disabled', !customer.val());
+            }
 
             function dropdownOptions(filter, placeholder) {
                 return {
@@ -100,11 +119,13 @@
 
             customer.select2(dropdownOptions('customer', 'Semua pelanggan'));
             barang.select2(dropdownOptions('sub_barang', 'Pilih pelanggan terlebih dahulu'));
+            format.on('change', syncPdfFormat);
+            syncPdfFormat();
             customer.on('change', function () {
                 if (barangRequest) barangRequest.abort();
                 barang.select2('close');
                 barang.select2('destroy');
-                barang.empty().append(new Option('', '')).prop('disabled', !this.value);
+                barang.empty().append(new Option('', '')).prop('disabled', !this.value || format.val() === 'invoice');
                 barang.select2(dropdownOptions('sub_barang', this.value
                     ? 'Semua sub barang pelanggan ini' : 'Pilih pelanggan terlebih dahulu'));
             });

@@ -58,6 +58,7 @@ class ReportPdfController extends Controller
     {
         $filters = $request->validate([
             'jenis' => ['required', Rule::in(['kasir', 'pembelian', 'pemakaian', 'produksi', 'laba-rugi', 'stok'])],
+            'format' => ['nullable', Rule::in(['laporan', 'invoice'])],
             'bulan' => ['nullable', 'integer', 'between:1,12'],
             'tahun' => ['nullable', 'integer', 'between:2000,2100'],
             'kategori' => ['nullable', Rule::in(['semua', 'jadi', 'produksi'])],
@@ -68,6 +69,9 @@ class ReportPdfController extends Controller
             'sub_barang_id' => ['nullable', 'integer', 'exists:sub_barang,id'],
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
         ]);
+        if ($filters['jenis'] === 'kasir' && ($filters['format'] ?? 'laporan') === 'invoice') {
+            $request->validate(['customer_id' => ['required', 'integer', 'exists:customers,id']]);
+        }
 
         $jenis = $filters['jenis'];
         $permission = match ($jenis) {

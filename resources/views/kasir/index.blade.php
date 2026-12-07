@@ -162,6 +162,16 @@
             </div>
         </div>
     </div>
+    <div class="modal fade" id="modal-pilih-cetakan" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" role="document"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">Pilih format cetak</h5><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>
+            <div class="modal-body">Pilih dokumen yang akan dicetak setelah transaksi tersimpan.</div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-cetak-format" data-format="struk">Simpan dan Cetak Struk</button>
+                <button type="button" class="btn btn-danger btn-cetak-format" data-format="invoice">Simpan dan Cetak Invoice</button>
+            </div>
+        </div></div>
+    </div>
 @endsection
 
 @section('script')
@@ -662,8 +672,13 @@
         //backend push itemList to backend
         //push Back End
         $(document).ready(function() {
-            $('#btn-simpan, #btn-simpan-cetak').on('click', function() {
-                const cetakNota = this.id === 'btn-simpan-cetak';
+            $('#btn-simpan-cetak').on('click', function() {
+                $('#modal-pilih-cetakan').modal('show');
+            });
+            $('#btn-simpan, .btn-cetak-format').on('click', function() {
+                const cetakNota = this.id !== 'btn-simpan';
+                const formatCetak = this.dataset.format || 'struk';
+                $('#modal-pilih-cetakan').modal('hide');
 
                 // Validasi data
                 if (item_list.length === 0) {
@@ -731,7 +746,7 @@
                         // Reset form dan table
                         resetForm();
                         if (cetakNota && response.transaksi_id) {
-                            window.location.href = `/kasir/${response.transaksi_id}/nota`;
+                            window.location.href = `/kasir/${response.transaksi_id}/nota${formatCetak === 'invoice' ? '?format=invoice' : ''}`;
                         }
                     },
                     error: function(xhr, status, error) {

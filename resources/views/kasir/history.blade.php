@@ -135,7 +135,8 @@
 
                 // Set transaksi ID ke button update pembayaran
                 $('#btn-update-bayar').data('transaksi-id', id);
-                $('#btn-detail-cetak-nota').attr('href', '/kasir/' + id + '/nota');
+                $('#btn-detail-cetak-struk').attr('href', '/kasir/' + id + '/nota');
+                $('#btn-detail-cetak-invoice').attr('href', '/kasir/' + id + '/nota?format=invoice');
 
                 $.ajax({
                     url: '/kasir/' + id + '/detail',
