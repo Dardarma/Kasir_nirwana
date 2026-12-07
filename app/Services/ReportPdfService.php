@@ -302,23 +302,16 @@ class ReportPdfService
             ->when($filters['tanggal_dari'] ?? null, fn ($q, $date) => $q->whereDate('tanggal', '>=', $date))
             ->when($filters['tanggal_sampai'] ?? null, fn ($q, $date) => $q->whereDate('tanggal', '<=', $date))
             ->orderBy('tanggal')->orderBy('id')->get();
-        $items = $transactions->flatMap(fn ($transaction) => $transaction->transaksiDetail)
-            ->groupBy(fn ($item) => implode('|', [$item->nama_barang, $item->satuan, $item->harga_satuan]))
-            ->map(function ($group) {
-                $item = $group->first();
-                return ['name' => $item->nama_barang, 'unit' => $item->satuan,
-                    'quantity' => $group->sum('jumlah'), 'price' => $item->harga_satuan,
-                    'subtotal' => $group->sum('subtotal')];
-            })->values();
-        $total = $transactions->sum('total_bayar');
-        $paid = $transactions->sum('customer_bayar');
-        if ($transactions->count() === 1) {
-            $period = Carbon::parse($transactions->first()->tanggal)->format('d/m/Y');
-        } else {
-            $period = ($filters['tanggal_dari'] ?? null) ? Carbon::parse($filters['tanggal_dari'])->format('d/m/Y') : 'Awal';
-            $period .= ' s/d ' . (($filters['tanggal_sampai'] ?? null) ? Carbon::parse($filters['tanggal_sampai'])->format('d/m/Y') : 'Akhir');
+        $pages = $transactions->map(fn ($transaction) => $this->renderInvoicePage($transaction, $customer))->all();
+        if ($pages === []) {
+            $pages[] = $this->renderInvoicePage(null, $customer, $filters);
         }
+        $pdf = $this->assemblePdf($pages, 595, 420);
+        return ['content' => $pdf, 'filename' => 'invoice-penjualan-' . $customer->id . '.pdf'];
+    }
 
+    private function renderInvoicePage(?Transaksi $transaction, Customer $customer, array $filters = []): string
+    {
         $content = '';
         $text = function (int $x, int $y, string $value, int $size = 9, string $font = 'F1') use (&$content): void {
             $value = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $value) ?: $value;
@@ -331,7 +324,10 @@ class ReportPdfService
         $text(103, 365, 'RW.04, Winong, Kecamatan Pati Kota,', 7);
         $text(103, 355, 'Pati Regency, Central Java 59112', 7);
         $text(370, 391, 'NOTA PENJUALAN', 12, 'F2');
-        $text(370, 376, $transactions->first()?->kode_transaksi ?? 'Tidak ada transaksi', 8);
+        $text(370, 376, $transaction?->kode_transaksi ?? 'Tidak ada transaksi', 8);
+        $period = $transaction
+            ? Carbon::parse($transaction->tanggal)->format('d/m/Y')
+            : (($filters['tanggal_dari'] ?? 'Awal') . ' s/d ' . ($filters['tanggal_sampai'] ?? 'Akhir'));
         $text(370, 364, 'Periode: ' . $period, 7);
         $text(370, 351, mb_strimwidth($customer->name, 0, 35), 10);
         $content .= "0.6 w 12 342 m 583 342 l S\n0.90 g 20 279 555 28 re f 0 g\n";
@@ -340,46 +336,53 @@ class ReportPdfService
         $text(330, 290, 'Harga Satuan', 8, 'F2');
         $text(468, 290, 'Sub Total', 8, 'F2');
         $y = 262;
-        foreach ($items as $index => $item) {
+        foreach ($transaction?->transaksiDetail ?? [] as $index => $item) {
             if ($y < 115) break;
             if ($index % 2 === 1) $content .= "0.96 g 20 " . ($y - 8) . " 555 24 re f 0 g\n";
-            $text(28, $y, mb_strimwidth($item['name'], 0, 36));
-            $text(225, $y, format_jumlah($item['quantity']) . ' ' . $item['unit']);
-            $text(330, $y, format_rupiah($item['price']));
-            $text(468, $y, format_rupiah($item['subtotal']));
+            $text(28, $y, mb_strimwidth($item->nama_barang, 0, 36));
+            $text(225, $y, format_jumlah($item->jumlah) . ' ' . $item->satuan);
+            $text(330, $y, format_rupiah($item->harga_satuan));
+            $text(468, $y, format_rupiah($item->subtotal));
             $y -= 27;
         }
         $y -= 7;
+        $total = (float) ($transaction?->total_bayar ?? 0);
+        $paid = (float) ($transaction?->customer_bayar ?? 0);
         $text(28, $y, 'Total', 9, 'F2');
         $text(468, $y, format_rupiah($total), 9, 'F2');
         $y -= 38;
-        $metodePembayaran = ucfirst($transactions->first()?->metode_pembayaran ?? '-');
-        $statusPembayaran = $paid >= $total ? 'Lunas' : 'Tertunda';
+        $metodePembayaran = ucfirst($transaction?->metode_pembayaran ?? '-');
+        $statusPembayaran = $paid >= $total && $transaction ? 'Lunas' : 'Tertunda';
         $text(28, $y, 'Pembayaran: ' . $metodePembayaran . ' (' . $statusPembayaran . ')', 9);
         $text(420, 105, 'Tertanda,', 8);
         $text(420, 65, auth()->user()?->name ?? 'Kasir', 9);
         $text(420, 52, 'dicetak pada ' . now()->locale('id')->translatedFormat('d/m/Y'), 7);
-        $pdf = $this->assemblePdf($content, 595, 420);
-        return ['content' => $pdf, 'filename' => 'invoice-penjualan-' . $customer->id . '.pdf'];
+        return $content;
     }
 
-    private function assemblePdf(string $content, int $pageWidth = 595, int $pageHeight = 842): string
+    private function assemblePdf(array $contents, int $pageWidth = 595, int $pageHeight = 842): string
     {
         [$w, $h, $image] = $this->loadLogoPixels();
         $objects = [
             '<< /Type /Catalog /Pages 2 0 R >>',
-            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {$pageWidth} {$pageHeight}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /XObject << /Logo 6 0 R >> >> /Contents 7 0 R >>",
+            '',
             '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
             '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
             '<< /Type /XObject /Subtype /Image /Width ' . $w . ' /Height ' . $h . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ' . strlen($image) . ">>\nstream\n" . $image . "\nendstream",
-            '<< /Length ' . strlen($content) . ">>\nstream\n{$content}\nendstream",
         ];
+        $kids = [];
+        foreach ($contents as $content) {
+            $pageId = count($objects) + 1;
+            $kids[] = "{$pageId} 0 R";
+            $objects[] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {$pageWidth} {$pageHeight}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Logo 5 0 R >> >> /Contents " . ($pageId + 1) . ' 0 R >>';
+            $objects[] = '<< /Length ' . strlen($content) . ">>\nstream\n{$content}\nendstream";
+        }
+        $objects[1] = '<< /Type /Pages /Kids [' . implode(' ', $kids) . '] /Count ' . count($kids) . ' >>';
         $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n"; $offsets = [0];
         foreach ($objects as $index => $object) { $offsets[] = strlen($pdf); $pdf .= ($index + 1) . " 0 obj\n{$object}\nendobj\n"; }
-        $xref = strlen($pdf); $pdf .= "xref\n0 8\n0000000000 65535 f \n";
+        $xref = strlen($pdf); $pdf .= "xref\n0 " . (count($objects) + 1) . "\n0000000000 65535 f \n";
         foreach (array_slice($offsets, 1) as $offset) $pdf .= sprintf('%010d 00000 n ', $offset) . "\n";
-        return $pdf . "trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n{$xref}\n%%EOF";
+        return $pdf . "trailer\n<< /Size " . (count($objects) + 1) . " /Root 1 0 R >>\nstartxref\n{$xref}\n%%EOF";
     }
 
     /** @return array{int, int, string} */
