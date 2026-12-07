@@ -210,7 +210,7 @@ class ReportPdfService
 
         // Embed logo as a compressed RGB image so the PDF is self-contained.
         $logoPath = public_path('dist/img/nirwana.png');
-        $logo = @imagecreatefrompng($logoPath);
+        $logo = function_exists('imagecreatefrompng') ? @imagecreatefrompng($logoPath) : false;
         $logoObject = '';
         if ($logo !== false) {
             $width = imagesx($logo);
@@ -231,6 +231,12 @@ class ReportPdfService
             $logoObject = '<< /Type /XObject /Subtype /Image /Width ' . $width . ' /Height ' . $height
                 . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ' . strlen($compressedLogo)
                 . ">>\nstream\n" . $compressedLogo . "\nendstream";
+        } else {
+            // Keep the PDF structurally valid on hosts without PHP GD.
+            $compressedLogo = gzcompress("\xFF\xFF\xFF");
+            $logoObject = '<< /Type /XObject /Subtype /Image /Width 1 /Height 1'
+                . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ' . strlen($compressedLogo)
+                . ">>\nstream\n" . $compressedLogo . "\nendstream";
         }
 
         $objects = [
@@ -240,7 +246,7 @@ class ReportPdfService
             '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
         ];
         if ($logoObject !== '') $objects[] = $logoObject;
-        $logoRef = $logoObject !== '' ? ' /XObject << /Logo 5 0 R >>' : '';
+        $logoRef = ' /XObject << /Logo 5 0 R >>';
         $kids = [];
         foreach ($pages as $content) {
             $pageId = count($objects) + 1;
@@ -341,7 +347,9 @@ class ReportPdfService
 
     private function assemblePdf(string $content, int $pageWidth = 595, int $pageHeight = 842): string
     {
-        $logo = @imagecreatefrompng(public_path('dist/img/nirwana.png'));
+        $logo = function_exists('imagecreatefrompng')
+            ? @imagecreatefrompng(public_path('dist/img/nirwana.png'))
+            : false;
         $pixels = '';
         if ($logo !== false) {
             $w = imagesx($logo); $h = imagesy($logo);
