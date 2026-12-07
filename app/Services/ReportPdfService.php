@@ -289,8 +289,12 @@ class ReportPdfService
             })->values();
         $total = $transactions->sum('total_bayar');
         $paid = $transactions->sum('customer_bayar');
-        $period = ($filters['tanggal_dari'] ?? null) ? Carbon::parse($filters['tanggal_dari'])->format('d/m/Y') : 'Awal';
-        $period .= ' s/d ' . (($filters['tanggal_sampai'] ?? null) ? Carbon::parse($filters['tanggal_sampai'])->format('d/m/Y') : 'Akhir');
+        if ($transactions->count() === 1) {
+            $period = Carbon::parse($transactions->first()->tanggal)->format('d/m/Y');
+        } else {
+            $period = ($filters['tanggal_dari'] ?? null) ? Carbon::parse($filters['tanggal_dari'])->format('d/m/Y') : 'Awal';
+            $period .= ' s/d ' . (($filters['tanggal_sampai'] ?? null) ? Carbon::parse($filters['tanggal_sampai'])->format('d/m/Y') : 'Akhir');
+        }
 
         $content = '';
         $text = function (int $x, int $y, string $value, int $size = 9, string $font = 'F1') use (&$content): void {

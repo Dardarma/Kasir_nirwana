@@ -130,6 +130,11 @@
                     <a class="nav-link" data-widget="pushmenu" href="#" role="button"><i
                             class="fas fa-bars"></i></a>
                 </li>
+                <li class="nav-item d-flex align-items-center ml-2">
+                    <a href="{{ route('home') }}" aria-label="Nirwana">
+                        <img src="{{ asset('dist/img/nirwana.png') }}" alt="Nirwana" style="height: 36px; width: auto;">
+                    </a>
+                </li>
 
             </ul>
 
