@@ -8,6 +8,7 @@ use App\Models\sub_barang;
 use App\Models\Transaksi;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 
 class ReportPdfService
 {
@@ -306,7 +307,9 @@ class ReportPdfService
         if ($pages === []) {
             $pages[] = $this->renderInvoicePage(null, $customer, $filters);
         }
-        $pdf = $this->assemblePdf($pages, 595, 420);
+        // Invoice artwork is laid out on an A5 landscape canvas; scale it to A6 landscape.
+        $pages = array_map(fn (string $page) => "q 0.705882 0 0 0.709524 0 0 cm\n" . $page . "Q\n", $pages);
+        $pdf = $this->assemblePdf($pages, 420, 298);
         return ['content' => $pdf, 'filename' => 'invoice-penjualan-' . $customer->id . '.pdf'];
     }
 
@@ -355,7 +358,7 @@ class ReportPdfService
         $statusPembayaran = $paid >= $total && $transaction ? 'Lunas' : 'Tertunda';
         $text(28, $y, 'Pembayaran: ' . $metodePembayaran . ' (' . $statusPembayaran . ')', 9);
         $text(420, 105, 'Tertanda,', 8);
-        $text(420, 65, auth()->user()?->name ?? 'Kasir', 9);
+        $text(420, 65, Auth::user()?->name ?? 'Kasir', 9);
         $text(420, 52, 'dicetak pada ' . now()->locale('id')->translatedFormat('d/m/Y'), 7);
         return $content;
     }

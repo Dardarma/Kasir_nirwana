@@ -116,6 +116,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const original = @json($transaksi->transaksiDetail);
     const catalog = @json($module === 'kasir' ? $subBarang : $barang);
     const units = @json($units);
+    const itemNameCollator = new Intl.Collator('id', {sensitivity: 'base', numeric: true});
     const form = document.getElementById('revision-form');
     const body = document.getElementById('revision-items');
     const errorBox = document.getElementById('edit-errors');
@@ -148,6 +149,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const options = catalog.filter(item => isKasir
             ? String(item.customer_id) === document.getElementById('customer_id').value && ((item.status === 'aktif' && item.barang?.status === 'aktif') || item.id === old?.sub_barang_id)
             : item.status === 'aktif' || item.id === old?.barang_id);
+        options.sort((a, b) => itemNameCollator.compare(isKasir ? a.sub_nama : a.nama_barang, isKasir ? b.sub_nama : b.nama_barang));
+        const placeholder = selector.options[0];
+        selector.replaceChildren(placeholder);
         options.forEach(item => selector.append(element('option', {value: item.id}, isKasir ? `${item.sub_nama} (${item.satuan})` : item.nama_barang)));
         if (old && !options.some(item => item.id === (isKasir ? old.sub_barang_id : old.barang_id))) {
             selector.append(element('option', {value: isKasir ? old.sub_barang_id : old.barang_id}, old.nama_barang));
@@ -199,10 +203,11 @@ document.addEventListener('DOMContentLoaded', () => {
             recalculate();
         }
         selector.value = old ? (isKasir ? old.sub_barang_id : old.barang_id) : '';
+        $(selector).select2({theme: 'bootstrap4', width: '100%', placeholder: 'Pilih barang'});
         selector.addEventListener('change', () => updateItem());
         const action = element('td');
         const remove = element('button', {type: 'button', class: 'btn btn-outline-danger'}, 'Hapus Item');
-        remove.addEventListener('click', () => { row.remove(); recalculate(); });
+        remove.addEventListener('click', () => { $(selector).select2('destroy'); row.remove(); recalculate(); });
         action.append(remove); row.append(action); body.prepend(row);
         row.addEventListener('input', recalculate);
         updateItem(true);

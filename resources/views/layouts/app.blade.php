@@ -108,6 +108,18 @@
             padding: .5rem .75rem;
             white-space: normal;
         }
+        .table-sort-button {
+            border: 0;
+            background: transparent;
+            color: inherit;
+            font-size: .8rem;
+            line-height: 1;
+            margin-left: .35rem;
+            padding: .2rem;
+            cursor: pointer;
+            vertical-align: middle;
+        }
+        .table-sort-button:focus { outline: 2px solid currentColor; outline-offset: 2px; }
     </style>
     <link rel="stylesheet" href="{{ asset('css/app-responsive.css') }}">
     @yield('styles')
@@ -310,6 +322,61 @@
     @yield('script')
 
     <script>
+        // Add client-side sort controls to the identifying and classification columns across modules.
+        const sortableColumnNames = new Set([
+            'nama', 'nama barang', 'barang', 'nama sub', 'nama customer', 'customer',
+            'satuan', 'satuan terkecil', 'kategori', 'sub kategori', 'status',
+            'kode transaksi', 'tanggal', 'role', 'permission', 'user', 'jenis', 'bergantung pada'
+        ]);
+        document.querySelectorAll('table thead th').forEach((header, columnIndex) => {
+            const label = header.textContent.trim().replace(/\s+/g, ' ').toLocaleLowerCase('id');
+            const table = header.closest('table');
+            if (!sortableColumnNames.has(label) || !table?.tBodies.length) return;
+
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'table-sort-button';
+            button.textContent = '↕';
+            button.setAttribute('aria-label', `Urutkan ${header.textContent.trim()}`);
+            button.title = `Urutkan ${header.textContent.trim()}`;
+            header.appendChild(button);
+
+            let direction = 0;
+            const collator = new Intl.Collator('id', {sensitivity: 'base', numeric: true});
+            button.addEventListener('click', () => {
+                direction = direction === 1 ? -1 : 1;
+                button.textContent = direction === 1 ? '↑' : '↓';
+                header.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+                const body = table.tBodies[0];
+                if (!body) return;
+                const rows = Array.from(body.rows);
+                const sortable = rows.filter(row => row.cells.length > columnIndex && !Array.from(row.cells).some(cell => cell.colSpan > 1));
+                const fixed = rows.filter(row => !sortable.includes(row));
+                sortable.sort((a, b) => {
+                    const aText = a.cells[columnIndex].innerText.trim();
+                    const bText = b.cells[columnIndex].innerText.trim();
+                    if (label === 'tanggal') {
+                        const dateValue = value => {
+                            const match = value.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+                            if (match) return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1])).getTime();
+                            const parsed = Date.parse(value);
+                            return Number.isNaN(parsed) ? null : parsed;
+                        };
+                        const aDate = dateValue(aText);
+                        const bDate = dateValue(bText);
+                        if (aDate !== null && bDate !== null) return direction * (aDate - bDate);
+                    }
+                    return direction * collator.compare(aText, bText);
+                });
+                [...sortable, ...fixed].forEach(row => body.appendChild(row));
+
+                const numberHeader = table.tHead?.rows[0]?.cells[0]?.textContent.trim().toLocaleLowerCase('id');
+                if (numberHeader === 'no' || numberHeader.startsWith('no ')) {
+                    sortable.forEach((row, index) => { row.cells[0].textContent = index + 1; });
+                }
+            });
+        });
+
         //Initialize Select2 Elements
         $('.select2').select2()
 
