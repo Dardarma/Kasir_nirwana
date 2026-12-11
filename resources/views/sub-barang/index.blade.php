@@ -143,6 +143,18 @@
     <script>
         $(document).ready(function() {
             const conversions = {{ Illuminate\Support\Js::from($conversions) }};
+            const updateUnitOptions = select => {
+                const option = select.selectedOptions[0];
+                const form = select.form;
+                const unit = form.elements.namedItem('satuan');
+                const price = form.elements.namedItem('harga');
+                if (!unit || !price) return;
+
+                const nonStok = option?.dataset.nonStok === '1';
+                price.closest('.form-group').hidden = price.disabled = nonStok;
+                isiPilihanSatuan(unit, option?.dataset.satuan, conversions);
+                $(unit).trigger('change');
+            };
             $('.select2-remote').each(function () {
                 const select = $(this);
                 select.select2({
@@ -174,6 +186,7 @@
                         const option = this.options[this.selectedIndex];
                         option.dataset.satuan = item.satuan;
                         option.dataset.nonStok = item.non_stok ? '1' : '0';
+                        updateUnitOptions(this);
                     });
                 }
             });
@@ -184,12 +197,7 @@
             });
 
             $('#add_nama_barang, #nama_barang').on('change', function () {
-                const select = this.form.elements.namedItem('satuan');
-                const option = this.selectedOptions[0];
-                const harga = this.form.elements.namedItem('harga');
-                harga.closest('.form-group').hidden = harga.disabled = option?.dataset.nonStok === '1';
-                isiPilihanSatuan(select, option?.dataset.satuan, conversions);
-                $(select).trigger('change');
+                updateUnitOptions(this);
             });
             // Ketika modal edit dibuka, check satuan yang sudah terpilih
             $('#edit').on('shown.bs.modal', function () {

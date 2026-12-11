@@ -27,8 +27,9 @@ class TransactionRevisionController extends Controller
             'returnUrl' => route($module.'.list', $request->query(), false),
             'customers' => Customer::where('status', 'aktif')->orWhere('id', $transaksi->customer_id)->get(),
             'barang' => $barangQuery->where(fn ($q) => $q->where('status', 'aktif')->orWhereIn('id', $transaksi->transaksiDetail->pluck('barang_id')))->get(),
-            'subBarang' => sub_barang::with('barang')->where(fn ($q) => $q->where('status', 'aktif')
-                ->orWhereIn('id', $transaksi->transaksiDetail->pluck('sub_barang_id')->filter()))->get(),
+            'subBarang' => sub_barang::with('barang')->where('customer_id', $transaksi->customer_id)
+                ->where(fn ($q) => $q->where('status', 'aktif')
+                    ->orWhereIn('id', $transaksi->transaksiDetail->pluck('sub_barang_id')->filter()))->get(),
             'units' => Satuan::konversiStok(),
         ]);
     }

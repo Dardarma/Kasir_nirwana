@@ -145,7 +145,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const row = element('tr');
         const itemCell = element('td');
         const selector = element('select', {class: 'form-control', required: '', name: `${prefix}[${isKasir ? 'sub_barang_id' : 'barang_id'}]`});
-        selector.append(element('option', {value: ''}, 'Pilih barang'));
+        selector.append(element('option', {value: '', selected: ''}, 'Pilih barang'));
         const options = catalog.filter(item => isKasir
             ? String(item.customer_id) === document.getElementById('customer_id').value && ((item.status === 'aktif' && item.barang?.status === 'aktif') || item.id === old?.sub_barang_id)
             : item.status === 'aktif' || item.id === old?.barang_id);
@@ -190,11 +190,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             } else {
                 unit.replaceChildren();
-                const base = units[selected?.satuan]?.dasar;
-                Object.entries(units).filter(([, data]) => data.dasar === base).forEach(([label]) => unit.append(element('option', {value: label}, label)));
+                const selectedUnit = selected?.satuan;
+                const base = units[selectedUnit]?.dasar;
+                Object.entries(units)
+                    .filter(([label, data]) => base ? data.dasar === base : label === selectedUnit)
+                    .forEach(([label]) => unit.append(element('option', {value: label}, label)));
+                if (selectedUnit && ![...unit.options].some(option => option.value === selectedUnit)) {
+                    unit.append(element('option', {value: selectedUnit}, selectedUnit));
+                }
                 if (initial && old) {
-                    if (![...unit.options].some(option => option.value === old.satuan)) unit.append(element('option', {value: old.satuan}, old.satuan));
-                    unit.value = old.satuan;
+                    const originalUnit = old.satuan || selectedUnit || '';
+                    if (originalUnit && ![...unit.options].some(option => option.value === originalUnit)) {
+                        unit.append(element('option', {value: originalUnit}, originalUnit));
+                    }
+                    unit.value = originalUnit;
                 }
                 if (!(initial && old)) unit.value = selected?.satuan ?? '';
                 name.value = initial && old ? old.nama_barang : selected?.nama_barang ?? '';
@@ -203,8 +212,8 @@ document.addEventListener('DOMContentLoaded', () => {
             recalculate();
         }
         selector.value = old ? (isKasir ? old.sub_barang_id : old.barang_id) : '';
-        $(selector).select2({theme: 'bootstrap4', width: '100%', placeholder: 'Pilih barang'});
-        selector.addEventListener('change', () => updateItem());
+        $(selector).on('change', () => updateItem());
+        $(selector).select2({theme: 'bootstrap4', width: '100%', placeholder: 'Pilih barang', allowClear: true});
         const action = element('td');
         const remove = element('button', {type: 'button', class: 'btn btn-outline-danger'}, 'Hapus Item');
         remove.addEventListener('click', () => { $(selector).select2('destroy'); row.remove(); recalculate(); });
