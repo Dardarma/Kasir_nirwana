@@ -91,6 +91,52 @@ class TransactionRevisionTest extends TestCase
         return Transaksi::where('jenis_transaksi', 'produksi')->latest('id')->firstOrFail();
     }
 
+    public function test_production_sub_barang_is_available_in_sale_edit_nota_and_invoice(): void
+    {
+        $this->production();
+        $this->barang->update(['kategori' => 'produksi', 'sub_kategori' => 'produk_jadi']);
+        $sale = $this->sale();
+
+        $this->get(route('kasir.edit', $sale->id))->assertOk()
+            ->assertViewHas('subBarang', fn ($items) => $items->contains('id', $this->sub->id))
+            ->assertViewHas('transaksi', fn ($transaction) => $transaction->transaksiDetail->contains('sub_barang_id', $this->sub->id));
+        $nota = $this->get(route('kasir.nota', $sale->id))->assertOk();
+        $this->assertStringContainsString('(Nugget Umum)', $nota->streamedContent());
+        $invoice = $this->get(route('kasir.nota', ['id' => $sale->id, 'format' => 'invoice']))->assertOk();
+        $this->assertStringContainsString('(Nugget Umum)', $invoice->streamedContent());
+
+        $response = $this->putJson(route('kasir.revision', $sale->id), $this->payload($sale, 9))->assertOk();
+        $replacement = Transaksi::findOrFail($response->json('transaksi_id'));
+        $this->assertEquals($this->sub->id, $replacement->transaksiDetail()->sole()->sub_barang_id);
+    }
+
+    public function test_invoice_prints_all_items_across_pages_including_production_sub_barang(): void
+    {
+        $this->production();
+        $sale = $this->sale();
+        $this->barang->update(['kategori' => 'produksi', 'sub_kategori' => 'produk_jadi']);
+        for ($i = 2; $i <= 8; $i++) {
+            $sub = sub_barang::create([
+                'barang_id' => $this->barang->id, 'customer_id' => $this->customer->id,
+                'sub_nama' => 'Produk Tambahan '.$i, 'satuan' => 'kg',
+                'satuan_terkecil' => 'gram', 'harga' => 10000,
+            ]);
+            $detail = $sale->transaksiDetail()->firstOrFail()->replicate();
+            $detail->sub_barang_id = $sub->id;
+            $detail->nama_barang = $sub->sub_nama;
+            $detail->save();
+        }
+        $response = $this->get(route('kasir.nota', ['id' => $sale->id, 'format' => 'invoice']))->assertOk();
+        $pdf = $response->streamedContent();
+        $this->assertStringContainsString('/Count 2', $pdf);
+        $this->assertSame(1, substr_count($pdf, '(Nugget Umum)'));
+        for ($i = 2; $i <= 8; $i++) {
+            $this->assertSame(1, substr_count($pdf, '(Produk Tambahan '.$i.')'));
+        }
+        $nota = $this->get(route('kasir.nota', $sale->id))->assertOk();
+        $this->assertStringContainsString('(Produk Tambahan 8)', $nota->streamedContent());
+    }
+
     private function sale(float $qty = 8): Transaksi
     {
         $this->postJson('/kasir', ['tanggal' => '2026-11-20', 'customer_id' => $this->customer->id,

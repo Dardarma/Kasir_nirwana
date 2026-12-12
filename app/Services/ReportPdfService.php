@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\sub_barang;
 use App\Models\Transaksi;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 
@@ -303,7 +304,14 @@ class ReportPdfService
             ->when($filters['tanggal_dari'] ?? null, fn ($q, $date) => $q->whereDate('tanggal', '>=', $date))
             ->when($filters['tanggal_sampai'] ?? null, fn ($q, $date) => $q->whereDate('tanggal', '<=', $date))
             ->orderBy('tanggal')->orderBy('id')->get();
-        $pages = $transactions->map(fn ($transaction) => $this->renderInvoicePage($transaction, $customer))->all();
+        $pages = [];
+        foreach ($transactions as $transaction) {
+            $chunks = $transaction->transaksiDetail->chunk(6)->values();
+            if ($chunks->isEmpty()) $chunks = collect([collect()]);
+            foreach ($chunks as $index => $items) {
+                $pages[] = $this->renderInvoicePage($transaction, $customer, [], $items, $index + 1, $chunks->count());
+            }
+        }
         if ($pages === []) {
             $pages[] = $this->renderInvoicePage(null, $customer, $filters);
         }
@@ -313,7 +321,7 @@ class ReportPdfService
         return ['content' => $pdf, 'filename' => 'invoice-penjualan-' . $customer->id . '.pdf'];
     }
 
-    private function renderInvoicePage(?Transaksi $transaction, Customer $customer, array $filters = []): string
+    private function renderInvoicePage(?Transaksi $transaction, Customer $customer, array $filters = [], ?Collection $items = null, int $pageNumber = 1, int $pageCount = 1): string
     {
         $content = '';
         $text = function (int $x, int $y, string $value, int $size = 9, string $font = 'F1') use (&$content): void {
@@ -339,14 +347,18 @@ class ReportPdfService
         $text(330, 290, 'Harga Satuan', 8, 'F2');
         $text(468, 290, 'Sub Total', 8, 'F2');
         $y = 262;
-        foreach ($transaction?->transaksiDetail ?? [] as $index => $item) {
-            if ($y < 115) break;
+        foreach (($items ?? $transaction?->transaksiDetail ?? collect())->values() as $index => $item) {
             if ($index % 2 === 1) $content .= "0.96 g 20 " . ($y - 8) . " 555 24 re f 0 g\n";
             $text(28, $y, mb_strimwidth($item->nama_barang, 0, 36));
             $text(225, $y, format_jumlah($item->jumlah) . ' ' . $item->satuan);
             $text(330, $y, format_rupiah($item->harga_satuan));
             $text(468, $y, format_rupiah($item->subtotal));
             $y -= 27;
+        }
+        $text(28, 28, 'Halaman ' . $pageNumber . '/' . $pageCount, 7);
+        if ($pageNumber < $pageCount) {
+            $text(28, $y - 7, 'Bersambung ke halaman berikutnya', 8);
+            return $content;
         }
         $y -= 7;
         $total = (float) ($transaction?->total_bayar ?? 0);
