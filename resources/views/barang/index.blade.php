@@ -1,3 +1,4 @@
+@use('App\Models\Barang')
 @extends('layouts.app')
 @section('content-header')
 <h2>
@@ -76,7 +77,7 @@
                                     <td style="white-space: nowrap;">{{ $item->nama_barang }}</td>
                                     <td style="white-space: nowrap;">{{ $item->satuan }}</td>
                                     <td style="white-space: nowrap;" >{{ ['produksi' => 'Produksi', 'jadi' => 'Produk Jadi'][$item->kategori] ?? $item->kategori }}</td>
-                                    <td style="white-space: nowrap;">{{ $item->sub_kategori === 'non_stok' ? 'Nonstok' : $item->sub_kategori }}</td>
+                                    <td style="white-space: nowrap;">{{ Barang::labelSubKategori($item->sub_kategori) }}</td>
                                     <td style="white-space: nowrap; max-width: 300px; overflow: hidden; text-overflow: ellipsis;">
                                         {{ (float) $item->harga == 0 ? '-' : 'Rp ' . number_format($item->harga, 0, ',', '.') }}
                                     </td>

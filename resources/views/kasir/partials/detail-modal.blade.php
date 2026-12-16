@@ -85,7 +85,11 @@
                 @if (auth()->user()->hasPermission('kasir.delete'))
                     <button type="button" class="btn btn-danger mr-auto" id="transaction-delete-open" hidden>Hapus</button>
                 @endif
-                <a class="btn btn-outline-secondary" id="btn-detail-cetak-struk" href="#" target="_blank" rel="noopener"><i class="fas fa-receipt mr-1"></i> Cetak Struk</a>
+                @if (config('thermal_print.enabled'))
+                    <button type="button" class="btn btn-outline-secondary" id="btn-detail-cetak-struk"><i class="fas fa-receipt mr-1"></i> Cetak Struk</button>
+                @else
+                    <a class="btn btn-outline-secondary" id="btn-detail-cetak-struk" href="#" target="_blank" rel="noopener"><i class="fas fa-receipt mr-1"></i> Cetak Struk</a>
+                @endif
                 <a class="btn btn-outline-danger" id="btn-detail-cetak-invoice" href="#" target="_blank" rel="noopener"><i class="fas fa-file-invoice mr-1"></i> Cetak Invoice</a>
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
                 <button type="button" class="btn btn-success" id="btn-update-bayar">Update Pembayaran</button>

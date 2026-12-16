@@ -24,13 +24,7 @@
                             </div>
 
                             {{-- filter date range --}}
-                            <div class="input-group input-group-sm mx-1" style="width: 220px;">
-                                <input type="date" name="tanggal_dari" class="form-control" placeholder="Dari tanggal"
-                                    value="{{ request('tanggal_dari') }}">
-                                <span class="mx-1">s/d</span>
-                                <input type="date" name="tanggal_sampai" class="form-control"
-                                    placeholder="Sampai tanggal" value="{{ request('tanggal_sampai') }}">
-                            </div>
+                            @include('transactions.partials.date-range-filter')
 
                             <!-- Search -->
                             <div class="input-group input-group-sm" style="width: 200px;">
@@ -133,9 +127,12 @@
                 var id = $(this).data('id');
 
 
-                // Set transaksi ID ke button update pembayaran
+                // Set transaksi ID ke button update pembayaran & cetak struk
                 $('#btn-update-bayar').data('transaksi-id', id);
-                $('#btn-detail-cetak-struk').attr('href', '/kasir/' + id + '/nota');
+                $('#btn-detail-cetak-struk').data('transaksi-id', id);
+                if (!@json((bool) config('thermal_print.enabled'))) {
+                    $('#btn-detail-cetak-struk').attr('href', '/kasir/' + id + '/nota');
+                }
                 $('#btn-detail-cetak-invoice').attr('href', '/kasir/' + id + '/nota?format=invoice');
 
                 $.ajax({
@@ -229,6 +226,39 @@
             // Fungsi format rupiah
             function formatRupiah(angka) {
                 return parseFloat(angka).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+            }
+
+            // Handle cetak struk thermal (hanya aktif jika THERMAL_PRINT_ENABLED=true)
+            if (@json((bool) config('thermal_print.enabled'))) {
+                $('#btn-detail-cetak-struk').on('click', function() {
+                    var btn = $(this);
+                    var transaksiId = btn.data('transaksi-id');
+                    if (!transaksiId) {
+                        alert('ID transaksi tidak ditemukan!');
+                        return;
+                    }
+
+                    $.ajax({
+                        url: '/kasir/' + transaksiId + '/nota',
+                        type: 'POST',
+                        dataType: 'json',
+                        data: {
+                            _token: $('meta[name="csrf-token"]').attr('content')
+                        },
+                        beforeSend: function() {
+                            btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Mencetak...');
+                        },
+                        success: function(response) {
+                            alert(response.message || 'Struk masuk antrean cetak thermal.');
+                        },
+                        error: function(xhr, status, error) {
+                            alert('Gagal mengirim antrean cetak struk: ' + (xhr.responseJSON?.message || error));
+                        },
+                        complete: function() {
+                            btn.prop('disabled', false).html('<i class="fas fa-receipt mr-1"></i> Cetak Struk');
+                        }
+                    });
+                });
             }
 
             // Handle update pembayaran

@@ -15,6 +15,25 @@ class Barang extends Model
     public const PENOLONG_ALAT = 'penolong/alat';
     public const SETENGAH_JADI = 'barang_setengah_jadi';
 
+    public const SUB_KATEGORI_LABELS = [
+        'barang_jadi' => 'Barang Jadi (Stok)',
+        self::NON_STOK => 'Nonstok',
+        'bahan_baku' => 'Bahan Baku',
+        self::PENOLONG_ALAT => 'Penolong/Alat',
+        'produk_jadi' => 'Produk Jadi',
+        self::SETENGAH_JADI => 'Barang Setengah Jadi',
+    ];
+
+    public static function labelSubKategori(?string $subKategori): string
+    {
+        if ($subKategori === null || $subKategori === '') {
+            return '-';
+        }
+
+        return self::SUB_KATEGORI_LABELS[$subKategori]
+            ?? ucwords(str_replace('_', ' ', $subKategori));
+    }
+
     public function scopeHasilProduksi(Builder $query): Builder
     {
         return $query->where(fn (Builder $items) => $items

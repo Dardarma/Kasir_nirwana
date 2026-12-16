@@ -23,11 +23,7 @@
                             </div>
 
                             {{-- filter date range --}}
-                            <div class="input-group input-group-sm mx-1" style="width: 220px;">
-                                <input type="date" name="tanggal_dari" class="form-control" placeholder="Dari tanggal" value="{{ request('tanggal_dari') }}">
-                                <span class="mx-1">s/d</span>
-                                <input type="date" name="tanggal_sampai" class="form-control" placeholder="Sampai tanggal" value="{{ request('tanggal_sampai') }}">
-                            </div>
+                            @include('transactions.partials.date-range-filter')
                             
                             <!-- Search -->
                             <div class="input-group input-group-sm" style="width: 200px;">

@@ -22,3 +22,5 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+/scripts/print-agent/config.json
+/scripts/print-agent/previews/

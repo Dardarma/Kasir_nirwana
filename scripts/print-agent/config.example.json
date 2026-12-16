@@ -1,0 +1,7 @@
+{
+  "server_url": "http://127.0.0.1:8000",
+  "token": "ganti-dengan-THERMAL_PRINT_AGENT_TOKEN",
+  "mode": "preview",
+  "printer_name": "POS-58",
+  "poll_interval_ms": 1500
+}

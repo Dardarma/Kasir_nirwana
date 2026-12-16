@@ -7,7 +7,9 @@ use App\Http\Requests\ConfirmTransactionDeletion;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use App\Models\Barang;
+use App\Models\PrintJob;
 use App\Services\NotaPdfService;
+use App\Services\ThermalReceiptService;
 use App\Services\ReportPdfService;
 use App\Models\Transaksi;
 use App\Models\Transaksi_detail;
@@ -223,7 +225,7 @@ class KasirController extends Controller
         }
     }
 
-    public function downloadNota(Request $request, $id, NotaPdfService $notaPdf, ReportPdfService $reportPdf)
+    public function downloadNota(Request $request, $id, NotaPdfService $notaPdf, ThermalReceiptService $thermalReceipt, ReportPdfService $reportPdf)
     {
         $transaksi = Transaksi::with(['transaksiDetail', 'customerData'])
             ->where('jenis_transaksi', 'penjualan')
@@ -235,6 +237,34 @@ class KasirController extends Controller
                 'transaction_id' => $transaksi->id,
             ]);
             return response()->streamDownload(fn () => print($document['content']), $document['filename'], ['Content-Type' => 'application/pdf']);
+        }
+
+        if (config('thermal_print.enabled')) {
+            $paperWidth = $request->integer('paper_width') ?: null;
+            if ($paperWidth !== null && ! in_array($paperWidth, [58, 80], true)) {
+                $paperWidth = null;
+            }
+
+            $receipt = $thermalReceipt->build($transaksi, $paperWidth);
+
+            $job = PrintJob::create([
+                'transaksi_id' => $transaksi->id,
+                'requested_by' => $request->user()?->id,
+                'kode_transaksi' => $transaksi->kode_transaksi,
+                'paper_width' => $receipt['paper_width'],
+                'status' => PrintJob::STATUS_PENDING,
+                'payload_base64' => $receipt['payload_base64'],
+                'preview_text' => $receipt['preview_text'],
+            ]);
+
+            return response()->json([
+                'status' => 'queued',
+                'message' => 'Struk masuk antrean cetak thermal.',
+                'print_job_id' => $job->id,
+                'kode_transaksi' => $job->kode_transaksi,
+                'paper_width' => $job->paper_width,
+                'preview_text' => $job->preview_text,
+            ], 201);
         }
 
         $pdf = $notaPdf->generate($transaksi);

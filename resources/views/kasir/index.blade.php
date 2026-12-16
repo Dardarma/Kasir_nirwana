@@ -746,7 +746,25 @@
                         // Reset form dan table
                         resetForm();
                         if (cetakNota && response.transaksi_id) {
-                            window.location.href = `/kasir/${response.transaksi_id}/nota${formatCetak === 'invoice' ? '?format=invoice' : ''}`;
+                            const thermalPrintEnabled = @json((bool) config('thermal_print.enabled'));
+                            if (formatCetak === 'struk' && thermalPrintEnabled) {
+                                $.ajax({
+                                    url: `/kasir/${response.transaksi_id}/nota`,
+                                    type: 'POST',
+                                    dataType: 'json',
+                                    data: {
+                                        _token: $('meta[name="csrf-token"]').attr('content')
+                                    },
+                                    success: function(printRes) {
+                                        alert(printRes.message || 'Struk masuk antrean cetak thermal.');
+                                    },
+                                    error: function(xhr) {
+                                        alert('Transaksi tersimpan, tapi gagal kirim antrean cetak struk: ' + (xhr.responseJSON?.message || 'Error'));
+                                    }
+                                });
+                            } else {
+                                window.location.href = `/kasir/${response.transaksi_id}/nota${formatCetak === 'invoice' ? '?format=invoice' : ''}`;
+                            }
                         }
                     },
                     error: function(xhr, status, error) {

@@ -388,6 +388,60 @@
             theme: 'bootstrap4'
         })
 
+        // Initialize single-input date range filters that submit immediately on selection or reset.
+        $('.js-date-range-filter').each(function () {
+            const $input = $(this);
+            const $group = $input.closest('.date-range-filter-group');
+            const $from = $group.find('input[name="tanggal_dari"]');
+            const $to = $group.find('input[name="tanggal_sampai"]');
+            const form = $input.closest('form')[0];
+
+            const startVal = $from.val();
+            const endVal = $to.val();
+            const options = {
+                autoUpdateInput: false,
+                autoApply: true,
+                opens: 'left',
+                locale: {
+                    format: 'DD/MM/YYYY',
+                    separator: ' - ',
+                    applyLabel: 'Terapkan',
+                    cancelLabel: 'Reset',
+                    daysOfWeek: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'],
+                    monthNames: [
+                        'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+                        'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+                    ],
+                    firstDay: 1,
+                },
+            };
+
+            if (startVal) {
+                options.startDate = moment(startVal, 'YYYY-MM-DD');
+            }
+            if (endVal) {
+                options.endDate = moment(endVal, 'YYYY-MM-DD');
+            } else if (startVal) {
+                options.endDate = moment(startVal, 'YYYY-MM-DD');
+            }
+
+            $input.daterangepicker(options);
+
+            $input.on('apply.daterangepicker', function (event, picker) {
+                $from.val(picker.startDate.format('YYYY-MM-DD'));
+                $to.val(picker.endDate.format('YYYY-MM-DD'));
+                $input.val(picker.startDate.format('DD/MM/YYYY') + ' - ' + picker.endDate.format('DD/MM/YYYY'));
+                if (form) form.submit();
+            });
+
+            $group.find('.js-date-range-clear').on('click', function () {
+                $from.val('');
+                $to.val('');
+                $input.val('');
+                if (form) form.submit();
+            });
+        });
+
         const flashToast = Swal.mixin({
             toast: true,
             position: 'top-end',

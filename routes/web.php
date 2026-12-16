@@ -60,7 +60,7 @@ Route::post('/kasir', [KasirController::class, 'store'])->middleware('permission
 Route::get('/kasir/{id}/edit', [TransactionRevisionController::class, 'edit'])->defaults('jenis', 'penjualan')->middleware('permission:kasir.update')->name('kasir.edit');
 Route::put('/kasir/{id}/revision', [TransactionRevisionController::class, 'update'])->defaults('jenis', 'penjualan')->middleware('permission:kasir.update')->name('kasir.revision');
 Route::get('/kasir/list', [KasirController::class, 'list'])->middleware('permission:kasir.view')->name('kasir.list');
-Route::get('/kasir/{id}/nota', [KasirController::class, 'downloadNota'])->middleware('permission:kasir.view')->name('kasir.nota');
+Route::match(['get', 'post'], '/kasir/{id}/nota', [KasirController::class, 'downloadNota'])->middleware('permission:kasir.view')->name('kasir.nota');
 Route::get('/kasir/{id}/detail', [KasirController::class, 'getDetail'])->middleware('permission:kasir.view');
 Route::get('/kasir/stok-realtime/{barang_id?}', [KasirController::class, 'getStokRealtime'])->middleware('permission:kasir.create')->name('kasir.stok-realtime');
 Route::get('/kasir/barang-by-customer/{customer_id}', [KasirController::class, 'getBarangByCustomer'])->middleware('permission:kasir.create')->name('kasir.barang-by-customer');
