@@ -23,16 +23,177 @@
             select.value = Array.from(select.options).some(option => option.value === selected) ? selected : '';
         }
 
-        // Capture before inline and page handlers calculate totals or change.
-        document.addEventListener('input', function (event) {
-            const input = event.target;
-            if (!(input instanceof HTMLInputElement) || input.type !== 'number') return;
-            if (!/(harga|bayar|kembalian)/i.test(input.name) && !input.hasAttribute('data-price')) return;
+        function normalizeCurrencyDigits(value, fromRaw = false) {
+            const str = String(value ?? '').trim();
+            if (str === '') return '';
+            const source = fromRaw && /^\d+\.0{1,2}$/.test(str) ? str.split('.')[0] : str;
+            return source.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+        }
 
-            // Keep empty values and decimal fractions editable (e.g. 0.50).
-            const normalized = input.value.replace(/^(-?)0+(?=\d)/, '$1');
-            if (normalized !== input.value) input.value = normalized;
-        }, true);
+        function formatRibuan(value, fromRaw = false) {
+            const digits = normalizeCurrencyDigits(value, fromRaw);
+            if (digits === '') return '';
+            return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        function isCurrencyInput(element) {
+            if (!(element instanceof HTMLInputElement)) return false;
+            if (element.dataset.currencyBound === '1' || element.dataset.currencyDisplay === '1') return false;
+            if (element.type !== 'number') return false;
+            return /(harga|bayar|kembalian)/i.test(element.name || '') || element.hasAttribute('data-price');
+        }
+
+        function attachCurrencyFormatter(raw) {
+            if (!isCurrencyInput(raw)) return;
+            raw.dataset.currencyBound = '1';
+
+            const proto = HTMLInputElement.prototype;
+            const nativeValueDesc = Object.getOwnPropertyDescriptor(proto, 'value');
+            const nativeReadOnlyDesc = Object.getOwnPropertyDescriptor(proto, 'readOnly');
+            const nativeDisabledDesc = Object.getOwnPropertyDescriptor(proto, 'disabled');
+            const nativeRequiredDesc = Object.getOwnPropertyDescriptor(proto, 'required');
+
+            const defaultRawValue = normalizeCurrencyDigits(raw.defaultValue, true);
+            const initialRawValue = normalizeCurrencyDigits(nativeValueDesc.get.call(raw), true);
+
+            const display = document.createElement('input');
+            display.type = 'text';
+            display.inputMode = 'numeric';
+            display.autocomplete = 'off';
+            display.className = raw.className;
+            if (raw.hasAttribute('data-price')) display.classList.add('text-right');
+            display.placeholder = raw.placeholder;
+            display.style.cssText = raw.style.cssText;
+            display.dataset.currencyDisplay = '1';
+            display.readOnly = nativeReadOnlyDesc.get.call(raw);
+            display.disabled = nativeDisabledDesc.get.call(raw);
+            display.required = nativeRequiredDesc.get.call(raw);
+            display.value = formatRibuan(initialRawValue);
+
+            raw._currencyDisplay = display;
+            nativeRequiredDesc.set.call(raw, false);
+            raw.type = 'hidden';
+            nativeValueDesc.set.call(raw, initialRawValue);
+            raw.insertAdjacentElement('afterend', display);
+
+            const syncValueFromRaw = (value) => {
+                const digits = normalizeCurrencyDigits(value, true);
+                nativeValueDesc.set.call(raw, digits);
+                display.value = formatRibuan(digits);
+            };
+
+            Object.defineProperty(raw, 'value', {
+                configurable: true,
+                get() {
+                    return nativeValueDesc.get.call(raw);
+                },
+                set(next) {
+                    syncValueFromRaw(next);
+                },
+            });
+
+            Object.defineProperty(raw, 'readOnly', {
+                configurable: true,
+                get() {
+                    return display.readOnly;
+                },
+                set(next) {
+                    const flag = Boolean(next);
+                    nativeReadOnlyDesc.set.call(raw, flag);
+                    display.readOnly = flag;
+                },
+            });
+
+            Object.defineProperty(raw, 'disabled', {
+                configurable: true,
+                get() {
+                    return nativeDisabledDesc.get.call(raw);
+                },
+                set(next) {
+                    const flag = Boolean(next);
+                    nativeDisabledDesc.set.call(raw, flag);
+                    display.disabled = flag;
+                },
+            });
+
+            Object.defineProperty(raw, 'required', {
+                configurable: true,
+                get() {
+                    return display.required;
+                },
+                set(next) {
+                    display.required = Boolean(next);
+                },
+            });
+
+            raw.focus = function (...args) {
+                display.focus(...args);
+            };
+
+            display.addEventListener('input', () => {
+                const selectionStart = display.selectionStart ?? display.value.length;
+                const digitsBeforeCaret = display.value.slice(0, selectionStart).replace(/[^\d]/g, '').length;
+                const digits = normalizeCurrencyDigits(display.value);
+                const formatted = formatRibuan(digits);
+
+                display.value = formatted;
+                nativeValueDesc.set.call(raw, digits);
+
+                let caretPos = 0;
+                let seenDigits = 0;
+                while (caretPos < formatted.length && seenDigits < digitsBeforeCaret) {
+                    if (/\d/.test(formatted[caretPos])) seenDigits++;
+                    caretPos++;
+                }
+                if (digits === '0' && digitsBeforeCaret === 0) caretPos = formatted.length;
+                try {
+                    display.setSelectionRange(caretPos, caretPos);
+                } catch (_) {}
+
+                raw.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+
+            display.addEventListener('change', () => {
+                raw.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+
+            if (raw.form) {
+                raw.form.addEventListener('reset', () => {
+                    syncValueFromRaw(defaultRawValue);
+                });
+            }
+        }
+
+        function initCurrencyInputs(root = document) {
+            if (root instanceof HTMLInputElement) {
+                attachCurrencyFormatter(root);
+                return;
+            }
+            if (!root || typeof root.querySelectorAll !== 'function') return;
+            root.querySelectorAll('input[type="number"]').forEach(attachCurrencyFormatter);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initCurrencyInputs(document);
+            const observer = new MutationObserver((mutations) => {
+                mutations.forEach((mutation) => {
+                    mutation.addedNodes.forEach((node) => {
+                        if (node instanceof HTMLElement) initCurrencyInputs(node);
+                    });
+                });
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+        });
+
+        document.addEventListener('click', (event) => {
+            const label = event.target instanceof Element ? event.target.closest('label[for]') : null;
+            if (!label) return;
+            const target = document.getElementById(label.getAttribute('for'));
+            if (target?._currencyDisplay && !target._currencyDisplay.disabled) {
+                event.preventDefault();
+                target._currencyDisplay.focus();
+            }
+        });
 
         function escapeHtmlText(value) {
             const element = document.createElement('span');
