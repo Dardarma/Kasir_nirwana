@@ -12,6 +12,7 @@ class Barang extends Model
     protected $guarded = ['id'];
 
     public const NON_STOK = 'non_stok';
+    public const PENOLONG_ALAT = 'penolong/alat';
     public const SETENGAH_JADI = 'barang_setengah_jadi';
 
     public function scopeHasilProduksi(Builder $query): Builder
@@ -33,6 +34,11 @@ class Barang extends Model
     public function isNonStok(): bool
     {
         return $this->sub_kategori === self::NON_STOK;
+    }
+
+    public static function tanpaStok(?string $subKategori): bool
+    {
+        return in_array($subKategori, [self::NON_STOK, self::PENOLONG_ALAT], true);
     }
 
     public function transaksi_detail()

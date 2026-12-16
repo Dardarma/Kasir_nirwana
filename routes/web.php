@@ -113,6 +113,9 @@ Route::get('/report/kasir/filter-options', [ReportPdfController::class, 'kasirFi
     ->middleware('permission:kasir.view')->name('reports.kasir.filter-options');
 
 Route::get('/stok', [ControllerStok::class, 'index'])->middleware('permission:stock.view')->name('stok.index');
+Route::get('/stok/produksi', [ControllerStok::class, 'produksi'])->middleware('permission:stock.view')->name('stok.produksi');
+Route::get('/stok/jadi', [ControllerStok::class, 'jadi'])->middleware('permission:stock.view')->name('stok.jadi');
+Route::get('/stok/{id}/detail', [ControllerStok::class, 'getDetail'])->middleware('permission:stock.view')->name('stok.detail');
 
 Route::get('/laba-rugi', [ControllerStok::class, 'getLabaRugi'])->middleware('permission:laba-rugi.view')->name('stok.laba_rugi');
 });

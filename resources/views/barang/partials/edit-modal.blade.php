@@ -13,7 +13,7 @@
                     @method('PUT')
                     <input type="hidden" id="edit-id" name="id">
                     @include('barang.partials.fields', ['modal' => 'edit'])
-                    <p class="small text-muted">Jika sudah memiliki transaksi atau sub barang, satuan hanya dapat diganti ke satuan dengan dasar yang sama. Riwayat transaksi tetap memakai satuan saat transaksi dibuat.</p>
+                    <p class="small text-muted">Jika sudah memiliki transaksi atau sub barang, satuan hanya dapat diganti ke satuan dengan dasar yang sama dan sub kategori tidak dapat diubah antara berstok dan tanpa stok (nonstok / penolong/alat).</p>
                     <div class="my-2">
                         <button type="submit" class="btn btn-primary">Simpan</button>
                         <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>

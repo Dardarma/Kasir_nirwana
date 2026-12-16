@@ -152,14 +152,20 @@
     const addBarangForm = document.querySelector('#add form');
     const editBarangForm = document.getElementById('edit-form');
     const konversiSatuan = @json($konversiSatuan);
+    const subKategoriTanpaStok = new Set(['non_stok', 'penolong/alat']);
 
     function updateBarangFields(form) {
         const kategori = form.elements.kategori.value;
         const subKategori = form.elements.sub_kategori;
+        const terikat = form.dataset.terikat === '1';
+        const asalTanpaStok = form.dataset.asalTanpaStok === '1';
         const group = form.querySelector('[data-sub-kategori]');
         group.hidden = group.disabled = !kategori;
         Array.from(subKategori.options).forEach(option => {
-            option.hidden = option.disabled = !!option.dataset.optionKategori && option.dataset.optionKategori !== kategori;
+            const bedaKategori = !!option.dataset.optionKategori && option.dataset.optionKategori !== kategori;
+            const bedaTipeStok = terikat && !!option.value
+                && subKategoriTanpaStok.has(option.value) !== asalTanpaStok;
+            option.hidden = option.disabled = bedaKategori || bedaTipeStok;
         });
         if (subKategori.selectedOptions[0]?.disabled || !subKategori.value) {
             subKategori.value = kategori === 'jadi' ? 'barang_jadi' : '';
@@ -190,6 +196,8 @@
                     || (dasar && konversiSatuan[option.value]?.dasar === dasar);
                 option.hidden = option.disabled = !terkait;
             });
+            editBarangForm.dataset.terikat = data.satuanTerikat;
+            editBarangForm.dataset.asalTanpaStok = subKategoriTanpaStok.has(data.sub_kategori) ? '1' : '0';
             editBarangForm.action = button.dataset.updateUrl;
             ['id', 'nama_barang', 'kategori', 'satuan', 'sub_kategori', 'harga'].forEach(name => {
                 editBarangForm.elements.namedItem(name).value = data[name];

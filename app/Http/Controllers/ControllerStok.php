@@ -13,40 +13,105 @@ class ControllerStok extends Controller
 {
     public function index(Request $request)
     {
-        $filter_kategori = $request->input('filter','semua');
+        return redirect()->route('stok.produksi', $request->query());
+    }
+
+    public function produksi(Request $request)
+    {
+        return $this->renderStok($request, 'produksi');
+    }
+
+    public function jadi(Request $request)
+    {
+        return $this->renderStok($request, 'jadi');
+    }
+
+    private function renderStok(Request $request, string $tipe)
+    {
         $search = $request->input('table_search', '');
         $paginate = $request->input('paginate', 10);
 
-        // Query dengan subquery untuk efisiensi yang lebih baik
-        $stok = Barang::select([
+        $query = Barang::select([
                 'id',
-                'nama_barang', 
-                'kategori', 
+                'nama_barang',
+                'kategori',
                 'sub_kategori',
                 'satuan',
                 'harga',
                 // Subquery untuk stok masuk
                 DB::raw('(SELECT COALESCE(SUM(qty_masuk), 0) FROM stok_masuk WHERE deleted_at IS NULL AND barang_id = barang.id) as stok_masuk'),
-                // Subquery untuk stok keluar  
+                // Subquery untuk stok keluar
                 DB::raw('(SELECT COALESCE(SUM(qty_keluar), 0) FROM stok_keluar WHERE deleted_at IS NULL AND barang_id = barang.id) as stok_keluar'),
                 // Subquery untuk stok akhir
                 DB::raw('(SELECT COALESCE(SUM(qty_masuk), 0) FROM stok_masuk WHERE deleted_at IS NULL AND barang_id = barang.id) - (SELECT COALESCE(SUM(qty_keluar), 0) FROM stok_keluar WHERE deleted_at IS NULL AND barang_id = barang.id) as stok'),
-
             ])
             ->when($search, function ($query, $search) {
                 return $query->where('nama_barang', 'like', '%' . $search . '%');
             })
-            ->when($filter_kategori != 'semua', function ($query) use ($filter_kategori) {
-                return $query->where('kategori', $filter_kategori);
-            })
-            ->whereNotIn('sub_kategori', ['penolong/alat', Barang::NON_STOK])
-            ->where('status', 'aktif')
-            ->paginate($paginate)
-            ->withQueryString();
+            ->whereNotIn('sub_kategori', [Barang::PENOLONG_ALAT, Barang::NON_STOK])
+            ->where('status', 'aktif');
 
+        if ($tipe === 'jadi') {
+            $query->where(function ($q) {
+                $q->where('kategori', 'jadi')
+                    ->orWhere(function ($sub) {
+                        $sub->where('kategori', 'produksi')
+                            ->where('sub_kategori', 'produk_jadi');
+                    });
+            });
+        } else {
+            $query->where('kategori', 'produksi')
+                ->where('sub_kategori', '!=', 'produk_jadi');
+        }
+
+        $stok = $query->paginate($paginate)->withQueryString();
         $konversiStok = Satuan::konversiStok();
+        $judul = $tipe === 'jadi' ? 'STOK JADI' : 'STOK PRODUKSI';
+        $formAction = route($tipe === 'jadi' ? 'stok.jadi' : 'stok.produksi', [], false);
 
-        return view('stok.index', compact('stok', 'konversiStok'));
+        return view('stok.index', compact('stok', 'konversiStok', 'judul', 'formAction'));
+    }
+
+    public function getDetail($id)
+    {
+        $barang = Barang::whereNotIn('sub_kategori', [Barang::PENOLONG_ALAT, Barang::NON_STOK])
+            ->findOrFail($id);
+
+        $showCustomer = $barang->kategori === 'jadi'
+            || ($barang->kategori === 'produksi' && $barang->sub_kategori === 'produk_jadi');
+
+        $details = DB::table('transaksi_detail as td')
+            ->join('transaksi as t', 't.id', '=', 'td.transaksi_id')
+            ->leftJoin('customers as c', 'c.id', '=', 't.customer_id')
+            ->where('td.barang_id', $barang->id)
+            ->where('t.status', 'aktif')
+            ->where('td.status', 'aktif')
+            ->select([
+                't.kode_transaksi',
+                't.tanggal',
+                't.jenis_transaksi',
+                DB::raw('COALESCE(c.name, t.customer) as customer'),
+                'td.jumlah',
+                'td.satuan',
+                'td.harga_satuan',
+                'td.subtotal',
+            ])
+            ->orderByDesc('t.tanggal')
+            ->orderByDesc('td.id')
+            ->get();
+
+        return response()->json([
+            'status' => 'success',
+            'barang' => [
+                'id' => $barang->id,
+                'nama_barang' => $barang->nama_barang,
+                'kategori' => $barang->kategori,
+                'sub_kategori' => $barang->sub_kategori,
+                'satuan' => $barang->satuan,
+            ],
+            'show_customer' => $showCustomer,
+            'data' => $details,
+        ]);
     }
 
     public function getLabaRugi(Request $request)

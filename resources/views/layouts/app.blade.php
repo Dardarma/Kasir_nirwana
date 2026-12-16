@@ -209,8 +209,11 @@
                                     ['pembelian.view', 'Pembelian', route('pembelian.index'), 'pembelian*'],
                                     ['pemakaian.view', 'Pemakaian', route('pemakaian.index'), 'pemakaian*'],
                                     ['produksi.view', 'Produksi', url('/produksi'), 'produksi*'],
-                                    ['stock.view', 'Stok', route('stok.index'), 'stok'],
                                     ['laba-rugi.view', 'Laba Rugi', route('stok.laba_rugi'), 'laba-rugi'],
+                                ]],
+                                ['Stok', 'fa-boxes', [
+                                    ['stock.view', 'Produksi', route('stok.produksi'), 'stok/produksi'],
+                                    ['stock.view', 'Jadi', route('stok.jadi'), 'stok/jadi'],
                                 ]],
                             ];
                             $homeLabel = $user->hasPermission('dashboard.view') ? 'Dashboard' : 'Beranda';

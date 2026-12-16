@@ -77,10 +77,10 @@ class Barang_controller extends Controller
                         ]);
                     }
                 }
-                if ($barang->isNonStok() !== ($validated['sub_kategori'] === Barang::NON_STOK)
-                    && ($barang->sub_barang()->exists() || $barang->transaksi_detail()->exists())) {
+                if (Barang::tanpaStok($barang->sub_kategori) !== Barang::tanpaStok($validated['sub_kategori'])
+                    && ($hasTransactions || $barang->sub_barang()->exists())) {
                     throw ValidationException::withMessages([
-                        'sub_kategori' => 'Barang yang sudah memiliki sub barang atau transaksi tidak dapat diubah antara stok dan nonstok.',
+                        'sub_kategori' => 'Barang yang sudah memiliki sub barang atau transaksi tidak dapat diubah antara kategori berstok dan tanpa stok (nonstok / penolong/alat).',
                     ]);
                 }
                 $barang->update($validated);

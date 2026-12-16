@@ -74,6 +74,72 @@ class BarangFormTest extends TestCase
         $this->assertDatabaseCount('sub_barang', 0);
     }
 
+    public function test_blocks_toggling_penolong_alat_when_item_has_transactions(): void
+    {
+        $user = $this->creator();
+        $barang = \App\Models\Barang::create([
+            'nama_barang' => 'Gas Melon', 'kategori' => 'produksi',
+            'sub_kategori' => 'penolong/alat', 'satuan' => 'gram',
+            'harga' => 25000, 'status' => 'aktif',
+        ]);
+        $transaksi = \App\Models\Transaksi::create([
+            'tanggal' => '2026-12-01', 'total_bayar' => 25000, 'customer_bayar' => 25000,
+            'status_pembayaran' => 'lunas', 'jenis_transaksi' => 'pembelian',
+            'kode_transaksi' => 'BELI20261201001', 'status' => 'aktif',
+        ]);
+        \App\Models\Transaksi_detail::create([
+            'transaksi_id' => $transaksi->id, 'barang_id' => $barang->id,
+            'jumlah' => 1, 'jumlah_satuan_terkecil' => 1, 'satuan' => 'gram',
+            'satuan_stok' => 'gram', 'faktor_satuan' => 1,
+            'nama_barang' => 'Gas Melon', 'harga_satuan' => 25000, 'subtotal' => 25000,
+            'kategori_barang' => 'jadi',
+        ]);
+
+        $this->actingAs($user)->put(route('Barang_update', $barang->id), [
+            'nama_barang' => 'Gas Melon', 'kategori' => 'produksi',
+            'sub_kategori' => 'bahan_baku', 'satuan' => 'gram', 'harga' => 25000,
+        ])->assertSessionHasErrors('sub_kategori');
+
+        $this->assertDatabaseHas('barang', ['id' => $barang->id, 'sub_kategori' => 'penolong/alat']);
+
+        $bahanBaku = \App\Models\Barang::create([
+            'nama_barang' => 'Tepung', 'kategori' => 'produksi',
+            'sub_kategori' => 'bahan_baku', 'satuan' => 'gram',
+            'harga' => 10000, 'status' => 'aktif',
+        ]);
+        \App\Models\Transaksi_detail::create([
+            'transaksi_id' => $transaksi->id, 'barang_id' => $bahanBaku->id,
+            'jumlah' => 1, 'jumlah_satuan_terkecil' => 1, 'satuan' => 'gram',
+            'satuan_stok' => 'gram', 'faktor_satuan' => 1,
+            'nama_barang' => 'Tepung', 'harga_satuan' => 10000, 'subtotal' => 10000,
+            'kategori_barang' => 'jadi',
+        ]);
+
+        $this->actingAs($user)->put(route('Barang_update', $bahanBaku->id), [
+            'nama_barang' => 'Tepung', 'kategori' => 'produksi',
+            'sub_kategori' => 'penolong/alat', 'satuan' => 'gram', 'harga' => 10000,
+        ])->assertSessionHasErrors('sub_kategori');
+
+        $this->assertDatabaseHas('barang', ['id' => $bahanBaku->id, 'sub_kategori' => 'bahan_baku']);
+    }
+
+    public function test_allows_toggling_penolong_alat_when_item_has_no_transactions(): void
+    {
+        $user = $this->creator();
+        $barang = \App\Models\Barang::create([
+            'nama_barang' => 'Gas Baru', 'kategori' => 'produksi',
+            'sub_kategori' => 'penolong/alat', 'satuan' => 'gram',
+            'harga' => 25000, 'status' => 'aktif',
+        ]);
+
+        $this->actingAs($user)->put(route('Barang_update', $barang->id), [
+            'nama_barang' => 'Gas Baru', 'kategori' => 'produksi',
+            'sub_kategori' => 'bahan_baku', 'satuan' => 'gram', 'harga' => 25000,
+        ])->assertRedirect('/barang')->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('barang', ['id' => $barang->id, 'sub_kategori' => 'bahan_baku']);
+    }
+
     private function creator(): User
     {
         Satuan::create(['nama' => 'gram', 'is_satuan_terkecil' => true]);
