@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use Exception;
 use App\Models\Barang;
 use App\Models\Satuan;
 use Carbon\Carbon;
+use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class ControllerStok extends Controller
 {
@@ -116,33 +117,176 @@ class ControllerStok extends Controller
 
     public function getLabaRugi(Request $request)
     {
-        try{
+        try {
+            $monthInput = (string) $request->input('month', Carbon::now()->format('Y-m'));
+            try {
+                $period = Carbon::createFromFormat('Y-m', $monthInput)->startOfMonth();
+            } catch (Throwable) {
+                $period = Carbon::now()->startOfMonth();
+            }
 
-            $month = request()->input('month', Carbon::now()->format('Y-m'));
-            $paginate = request()->input('paginate', 10);
-            
-            // Ambil data laba rugi berdasarkan bulan yang dipilih
-            $data = DB::table('transaksi')
-            ->selectRaw('DATE(tanggal) as tanggal')
-            ->selectRaw('SUM(CASE WHEN jenis_transaksi = "penjualan" THEN total_bayar ELSE 0 END) as pemasukan')
-            ->selectRaw('SUM(CASE WHEN jenis_transaksi = "pembelian" THEN total_bayar ELSE 0 END) as pengeluaran')
-            ->selectRaw('SUM(CASE WHEN jenis_transaksi = "penjualan" THEN total_bayar ELSE 0 END) - SUM(CASE WHEN jenis_transaksi = "penjualan" THEN customer_bayar ELSE 0 END) as piutang')
-            ->selectRaw('SUM(CASE WHEN jenis_transaksi = "pembelian" THEN total_bayar ELSE 0 END) - SUM(CASE WHEN jenis_transaksi = "pembelian" THEN customer_bayar ELSE 0 END) as hutang')
-            ->selectRaw('SUM(CASE WHEN jenis_transaksi = "penjualan" THEN total_bayar ELSE 0 END) - SUM(CASE WHEN jenis_transaksi = "pembelian" THEN total_bayar ELSE 0 END) as laba_rugi')
-            ->where('status', 'aktif')
-            ->where('tanggal', 'like', $month . '%')
-            ->groupBy(DB::raw('DATE(tanggal)'))
-            ->orderBy(DB::raw('DATE(tanggal)'), 'desc')
-            ->paginate($paginate)
-            ->withQueryString();
-            // dd($data);
+            $month = $period->format('Y-m');
+            $startDate = $period->toDateString();
+            $endDate = $period->copy()->endOfMonth()->toDateString();
 
-            return view('reports.laba-rugi', compact('data'));
-        }catch (Exception $e)
-        {
+            $paginate = (int) $request->input('paginate', 10);
+            if (! in_array($paginate, [10, 25, 50, 100], true)) {
+                $paginate = 10;
+            }
+
+            $pemasukanSql = "COALESCE(SUM(CASE WHEN jenis_transaksi = 'penjualan' THEN COALESCE(total_bayar, 0) ELSE 0 END), 0)";
+            $pengeluaranSql = "COALESCE(SUM(CASE WHEN jenis_transaksi = 'pembelian' THEN COALESCE(total_bayar, 0) ELSE 0 END), 0)";
+            $piutangSql = "COALESCE(SUM(CASE
+                WHEN jenis_transaksi = 'penjualan' AND COALESCE(total_bayar, 0) > COALESCE(customer_bayar, 0)
+                    THEN COALESCE(total_bayar, 0) - COALESCE(customer_bayar, 0)
+                WHEN jenis_transaksi = 'pembelian' AND COALESCE(customer_bayar, 0) > COALESCE(total_bayar, 0)
+                    THEN COALESCE(customer_bayar, 0) - COALESCE(total_bayar, 0)
+                ELSE 0
+            END), 0)";
+            $hutangSql = "COALESCE(SUM(CASE
+                WHEN jenis_transaksi = 'pembelian' AND COALESCE(total_bayar, 0) > COALESCE(customer_bayar, 0)
+                    THEN COALESCE(total_bayar, 0) - COALESCE(customer_bayar, 0)
+                WHEN jenis_transaksi = 'penjualan' AND COALESCE(customer_bayar, 0) > COALESCE(total_bayar, 0)
+                    THEN COALESCE(customer_bayar, 0) - COALESCE(total_bayar, 0)
+                ELSE 0
+            END), 0)";
+
+            $baseQuery = DB::table('transaksi')
+                ->where('status', 'aktif')
+                ->whereIn('jenis_transaksi', ['penjualan', 'pembelian'])
+                ->whereBetween('tanggal', [$startDate, $endDate]);
+
+            $data = (clone $baseQuery)
+                ->selectRaw('DATE(tanggal) as tanggal')
+                ->selectRaw("{$pemasukanSql} as pemasukan")
+                ->selectRaw("{$pengeluaranSql} as pengeluaran")
+                ->selectRaw("{$piutangSql} as piutang")
+                ->selectRaw("{$hutangSql} as hutang")
+                ->selectRaw("({$pemasukanSql} - {$pengeluaranSql}) as laba_rugi")
+                ->groupBy(DB::raw('DATE(tanggal)'))
+                ->orderBy(DB::raw('DATE(tanggal)'), 'desc')
+                ->paginate($paginate)
+                ->withQueryString();
+
+            $summary = (clone $baseQuery)
+                ->selectRaw("{$pemasukanSql} as pemasukan")
+                ->selectRaw("{$pengeluaranSql} as pengeluaran")
+                ->selectRaw("{$piutangSql} as piutang")
+                ->selectRaw("{$hutangSql} as hutang")
+                ->selectRaw("({$pemasukanSql} - {$pengeluaranSql}) as laba_rugi")
+                ->first();
+
+            return view('reports.laba-rugi', compact('data', 'summary', 'month'));
+        } catch (Exception $e) {
             report($e);
             return redirect()->back()->withErrors(['Gagal mengambil data laba rugi']);
         }
+    }
 
+    public function getLabaRugiDetail(Request $request, string $tanggal)
+    {
+        try {
+            $parsedDate = Carbon::createFromFormat('Y-m-d', $tanggal);
+            if (! $parsedDate || $parsedDate->format('Y-m-d') !== $tanggal) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Format tanggal tidak valid.',
+                ], 422);
+            }
+        } catch (Throwable) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Format tanggal tidak valid.',
+            ], 422);
+        }
+
+        $user = $request->user();
+        $canViewKasir = $user?->hasPermission('kasir.view') ?? false;
+        $canViewPembelian = $user?->hasPermission('pembelian.view') ?? false;
+
+        $transactions = DB::table('transaksi')
+            ->where('status', 'aktif')
+            ->whereIn('jenis_transaksi', ['penjualan', 'pembelian'])
+            ->whereDate('tanggal', $tanggal)
+            ->orderByDesc('id')
+            ->select([
+                'id',
+                'kode_transaksi',
+                'tanggal',
+                'jenis_transaksi',
+                'total_bayar',
+                'customer_bayar',
+            ])
+            ->get();
+
+        $summary = [
+            'hutang' => 0,
+            'piutang' => 0,
+            'pemasukan' => 0,
+            'pengeluaran' => 0,
+            'laba_rugi' => 0,
+        ];
+
+        $items = $transactions->map(function ($row) use (&$summary, $canViewKasir, $canViewPembelian): array {
+            $total = (int) ($row->total_bayar ?? 0);
+            $bayar = (int) ($row->customer_bayar ?? 0);
+            $isPenjualan = $row->jenis_transaksi === 'penjualan';
+
+            $arus = $isPenjualan ? 'pemasukan' : 'pengeluaran';
+            if ($isPenjualan) {
+                $summary['pemasukan'] += $total;
+            } else {
+                $summary['pengeluaran'] += $total;
+            }
+
+            if ($isPenjualan && $total > $bayar) {
+                $status = 'piutang';
+                $selisih = $total - $bayar;
+                $summary['piutang'] += $selisih;
+            } elseif ($isPenjualan && $bayar > $total) {
+                $status = 'utang';
+                $selisih = $bayar - $total;
+                $summary['hutang'] += $selisih;
+            } elseif (! $isPenjualan && $total > $bayar) {
+                $status = 'utang';
+                $selisih = $total - $bayar;
+                $summary['hutang'] += $selisih;
+            } elseif (! $isPenjualan && $bayar > $total) {
+                $status = 'piutang';
+                $selisih = $bayar - $total;
+                $summary['piutang'] += $selisih;
+            } else {
+                $status = 'lunas';
+                $selisih = 0;
+            }
+
+            $detailUrl = null;
+            if ($isPenjualan && $canViewKasir) {
+                $detailUrl = route('kasir.list', ['table_search' => $row->kode_transaksi], false);
+            } elseif (! $isPenjualan && $canViewPembelian) {
+                $detailUrl = route('pembelian.list', ['table_search' => $row->kode_transaksi], false);
+            }
+
+            return [
+                'kode_transaksi' => $row->kode_transaksi,
+                'tanggal' => Carbon::parse($row->tanggal)->format('d-m-Y'),
+                'jenis_transaksi' => $row->jenis_transaksi,
+                'status' => $status,
+                'nominal_selisih' => $selisih,
+                'arus' => $arus,
+                'total' => $total,
+                'customer_bayar' => $bayar,
+                'detail_url' => $detailUrl,
+            ];
+        })->values();
+
+        $summary['laba_rugi'] = $summary['pemasukan'] - $summary['pengeluaran'];
+
+        return response()->json([
+            'status' => 'success',
+            'tanggal' => $parsedDate->format('d-m-Y'),
+            'summary' => $summary,
+            'data' => $items,
+        ]);
     }
 }

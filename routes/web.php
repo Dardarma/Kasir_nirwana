@@ -118,4 +118,8 @@ Route::get('/stok/jadi', [ControllerStok::class, 'jadi'])->middleware('permissio
 Route::get('/stok/{id}/detail', [ControllerStok::class, 'getDetail'])->middleware('permission:stock.view')->name('stok.detail');
 
 Route::get('/laba-rugi', [ControllerStok::class, 'getLabaRugi'])->middleware('permission:laba-rugi.view')->name('stok.laba_rugi');
+Route::get('/laba-rugi/{tanggal}/detail', [ControllerStok::class, 'getLabaRugiDetail'])
+    ->where('tanggal', '\d{4}-\d{2}-\d{2}')
+    ->middleware('permission:laba-rugi.view')
+    ->name('stok.laba_rugi.detail');
 });
