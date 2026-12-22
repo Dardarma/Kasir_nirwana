@@ -49,7 +49,7 @@ class ThermalReceiptService
             $targetDots = $isWide ? 160 : 128;
             $logoRaster = $this->loadLogoRaster($logoPath, $targetDots);
             if ($logoRaster !== '') {
-                $escpos .= $logoRaster . "\n\n";
+                $escpos .= $logoRaster . "\n";
             }
         }
 
@@ -57,13 +57,12 @@ class ThermalReceiptService
         $escpos .= self::ESC . "E\x01"; // Bold ON
         $escpos .= $storeName . "\n";
         if ($storeSubtitle !== '') {
-            $escpos .= "\n" . $storeSubtitle . "\n";
+            $escpos .= $storeSubtitle . "\n";
         }
         $escpos .= self::ESC . "E\x00"; // Bold OFF
 
         $previewLines[] = $this->centerText($storeName, $columns);
         if ($storeSubtitle !== '') {
-            $previewLines[] = '';
             $previewLines[] = $this->centerText($storeSubtitle, $columns);
         }
 
@@ -74,8 +73,6 @@ class ThermalReceiptService
             }
         }
 
-        $escpos .= "\n";
-        $previewLines[] = '';
         $escpos .= self::ESC . "a\x00"; // Left align
 
         $appendLine = function (string $line) use (&$escpos, &$previewLines): void {
