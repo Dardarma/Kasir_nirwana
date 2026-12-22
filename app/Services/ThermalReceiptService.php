@@ -46,27 +46,24 @@ class ThermalReceiptService
 
         if ($printLogo) {
             $logoPath = (string) config('thermal_print.logo_path', 'dist/img/nirwana.png');
-            $targetDots = $isWide ? 240 : 192;
+            $targetDots = $isWide ? 160 : 128;
             $logoRaster = $this->loadLogoRaster($logoPath, $targetDots);
             if ($logoRaster !== '') {
-                $escpos .= $logoRaster . "\n";
+                $escpos .= $logoRaster . "\n\n";
             }
         }
 
+        $escpos .= self::GS . "!\x00";  // Normal size (avoid oversized header)
         $escpos .= self::ESC . "E\x01"; // Bold ON
-        $escpos .= self::GS . "!\x11";  // Double height + width if short enough, else normal bold
-        if (strlen($storeName) > intdiv($columns, 2)) {
-            $escpos = substr($escpos, 0, -3) . self::GS . "!\x01"; // Double height only
-        }
         $escpos .= $storeName . "\n";
-        $escpos .= self::GS . "!\x00";  // Normal size
         if ($storeSubtitle !== '') {
-            $escpos .= $storeSubtitle . "\n";
+            $escpos .= "\n" . $storeSubtitle . "\n";
         }
         $escpos .= self::ESC . "E\x00"; // Bold OFF
 
         $previewLines[] = $this->centerText($storeName, $columns);
         if ($storeSubtitle !== '') {
+            $previewLines[] = '';
             $previewLines[] = $this->centerText($storeSubtitle, $columns);
         }
 
@@ -77,6 +74,8 @@ class ThermalReceiptService
             }
         }
 
+        $escpos .= "\n";
+        $previewLines[] = '';
         $escpos .= self::ESC . "a\x00"; // Left align
 
         $appendLine = function (string $line) use (&$escpos, &$previewLines): void {
@@ -141,12 +140,14 @@ class ThermalReceiptService
 
         // Footer
         if ($footerText !== '') {
-            $escpos .= self::ESC . "a\x01"; // Center
+            $escpos .= "\n" . self::ESC . "a\x01"; // Whitespace above footer + Center
+            $previewLines[] = '';
             foreach ($this->wrapText($footerText, $columns) as $footerLine) {
                 $escpos .= $footerLine . "\n";
                 $previewLines[] = $this->centerText($footerLine, $columns);
             }
-            $escpos .= self::ESC . "a\x00";
+            $escpos .= "\n" . self::ESC . "a\x00";
+            $previewLines[] = '';
         }
 
         // Feed & optional partial cut (harmless on printers without auto-cutter)
