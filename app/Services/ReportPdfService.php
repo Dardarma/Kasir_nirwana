@@ -306,7 +306,7 @@ class ReportPdfService
             ->orderBy('tanggal')->orderBy('id')->get();
         $pages = [];
         foreach ($transactions as $transaction) {
-            $chunks = $transaction->transaksiDetail->chunk(6)->values();
+            $chunks = $transaction->transaksiDetail->chunk(18)->values();
             if ($chunks->isEmpty()) $chunks = collect([collect()]);
             foreach ($chunks as $index => $items) {
                 $pages[] = $this->renderInvoicePage($transaction, $customer, [], $items, $index + 1, $chunks->count());
@@ -315,9 +315,7 @@ class ReportPdfService
         if ($pages === []) {
             $pages[] = $this->renderInvoicePage(null, $customer, $filters);
         }
-        // Invoice artwork is laid out on an A5 landscape canvas; scale it to A6 landscape.
-        $pages = array_map(fn (string $page) => "q 0.705882 0 0 0.709524 0 0 cm\n" . $page . "Q\n", $pages);
-        $pdf = $this->assemblePdf($pages, 420, 298);
+        $pdf = $this->assemblePdf($pages, 595, 842);
         return ['content' => $pdf, 'filename' => 'invoice-penjualan-' . $customer->id . '.pdf'];
     }
 
@@ -329,49 +327,63 @@ class ReportPdfService
             $value = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $value);
             $content .= "BT /{$font} {$size} Tf 1 0 0 1 {$x} {$y} Tm ({$value}) Tj ET\n";
         };
-        $content .= "q 75 0 0 55 20 350 cm /Logo Do Q\n";
-        $text(103, 389, 'UKM Nirwana', 13, 'F2');
-        $text(103, 375, 'Jl. A. Yani Gg. Serayu 2 No.02 RT02,', 7);
-        $text(103, 365, 'RW.04, Winong, Kecamatan Pati Kota,', 7);
-        $text(103, 355, 'Pati Regency, Central Java 59112', 7);
-        $text(370, 391, 'NOTA PENJUALAN', 12, 'F2');
-        $text(370, 376, $transaction?->kode_transaksi ?? 'Tidak ada transaksi', 8);
+        $content .= "q 72 0 0 54 24 768 cm /Logo Do Q\n";
+        $text(106, 809, 'UKM Nirwana', 13, 'F2');
+        $text(106, 795, 'Jl. A. Yani Gg. Serayu 2 No.02 RT02,', 7);
+        $text(106, 785, 'RW.04, Winong, Kecamatan Pati Kota,', 7);
+        $text(106, 775, 'Pati Regency, Central Java 59112', 7);
+        $text(370, 811, 'NOTA PENJUALAN', 13, 'F2');
+        $text(370, 795, $transaction?->kode_transaksi ?? 'Tidak ada transaksi', 8);
         $period = $transaction
             ? Carbon::parse($transaction->tanggal)->format('d/m/Y')
             : (($filters['tanggal_dari'] ?? 'Awal') . ' s/d ' . ($filters['tanggal_sampai'] ?? 'Akhir'));
-        $text(370, 364, 'Periode: ' . $period, 7);
-        $text(370, 351, mb_strimwidth($customer->name, 0, 35), 10);
-        $content .= "0.6 w 12 342 m 583 342 l S\n0.90 g 20 279 555 28 re f 0 g\n";
-        $text(28, 290, 'Barang/Jasa', 8, 'F2');
-        $text(225, 290, 'Jumlah', 8, 'F2');
-        $text(330, 290, 'Harga Satuan', 8, 'F2');
-        $text(468, 290, 'Sub Total', 8, 'F2');
-        $y = 262;
+        $text(370, 783, 'Periode: ' . $period, 7);
+        $text(370, 769, mb_strimwidth($customer->name, 0, 35), 10);
+        $content .= "0.6 w 20 755 m 575 755 l S\n";
+        $content .= "0.90 g 20 712 555 26 re f 0 g\n";
+        $content .= "0.75 w 0 G 20 712 555 26 re S\n";
+        $content .= "225 712 m 225 738 l 330 712 m 330 738 l 458 712 m 458 738 l S\n";
+        $text(28, 722, 'Barang/Jasa', 8, 'F2');
+        $text(235, 722, 'Jumlah', 8, 'F2');
+        $text(340, 722, 'Harga Satuan', 8, 'F2');
+        $text(468, 722, 'Sub Total', 8, 'F2');
+        $rowTop = 712;
         foreach (($items ?? $transaction?->transaksiDetail ?? collect())->values() as $index => $item) {
-            if ($index % 2 === 1) $content .= "0.96 g 20 " . ($y - 8) . " 555 24 re f 0 g\n";
-            $text(28, $y, mb_strimwidth($item->nama_barang, 0, 36));
-            $text(225, $y, format_jumlah($item->jumlah) . ' ' . $item->satuan);
-            $text(330, $y, format_rupiah($item->harga_satuan));
+            $rowBottom = $rowTop - 24;
+            if ($index % 2 === 1) {
+                $content .= "0.97 g 20 {$rowBottom} 555 24 re f 0 g\n";
+            }
+            $content .= "0.75 w 0 G 20 {$rowBottom} 555 24 re S\n";
+            $content .= "225 {$rowBottom} m 225 {$rowTop} l 330 {$rowBottom} m 330 {$rowTop} l 458 {$rowBottom} m 458 {$rowTop} l S\n";
+            $y = $rowBottom + 8;
+            $text(28, $y, mb_strimwidth($item->nama_barang, 0, 34));
+            $text(235, $y, format_jumlah($item->jumlah) . ' ' . $item->satuan);
+            $text(340, $y, format_rupiah($item->harga_satuan));
             $text(468, $y, format_rupiah($item->subtotal));
-            $y -= 27;
+            $rowTop = $rowBottom;
         }
         $text(28, 28, 'Halaman ' . $pageNumber . '/' . $pageCount, 7);
         if ($pageNumber < $pageCount) {
-            $text(28, $y - 7, 'Bersambung ke halaman berikutnya', 8);
+            $text(28, $rowTop - 18, 'Bersambung ke halaman berikutnya', 8);
             return $content;
         }
-        $y -= 7;
+        $totalBottom = $rowTop - 26;
+        $content .= "0.94 g 20 {$totalBottom} 555 26 re f 0 g\n";
+        $content .= "0.75 w 0 G 20 {$totalBottom} 555 26 re S\n";
+        $content .= "458 {$totalBottom} m 458 {$rowTop} l S\n";
         $total = (float) ($transaction?->total_bayar ?? 0);
         $paid = (float) ($transaction?->customer_bayar ?? 0);
-        $text(28, $y, 'Total', 9, 'F2');
-        $text(468, $y, format_rupiah($total), 9, 'F2');
-        $y -= 38;
+        $text(28, $totalBottom + 9, 'Total', 10, 'F2');
+        $text(468, $totalBottom + 9, format_rupiah($total), 10, 'F2');
         $metodePembayaran = ucfirst($transaction?->metode_pembayaran ?? '-');
         $statusPembayaran = $paid >= $total && $transaction ? 'Lunas' : 'Tertunda';
-        $text(28, $y, 'Pembayaran: ' . $metodePembayaran . ' (' . $statusPembayaran . ')', 9);
-        $text(420, 105, 'Tertanda,', 8);
-        $text(420, 65, Auth::user()?->name ?? 'Kasir', 9);
-        $text(420, 52, 'dicetak pada ' . now()->locale('id')->translatedFormat('d/m/Y'), 7);
+        $text(28, $totalBottom - 22, 'Pembayaran: ' . $metodePembayaran . ' (' . $statusPembayaran . ')', 9);
+        $text(60, 140, 'Tanda Terima,', 8);
+        $content .= "0.6 w 60 100 m 195 100 l S\n";
+        $text(60, 88, mb_strimwidth($customer->name, 0, 28), 8);
+        $text(420, 140, 'Tertanda,', 8);
+        $text(420, 95, Auth::user()?->name ?? 'Kasir', 9);
+        $text(420, 82, 'dicetak pada ' . now()->locale('id')->translatedFormat('d/m/Y'), 7);
         return $content;
     }
 

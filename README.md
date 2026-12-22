@@ -1,3 +1,65 @@
+# Kasir Nirwana — Cetak Struk Thermal Otomatis
+
+Aplikasi ini sudah dilengkapi **Windows Thermal Print Agent** agar tombol **Simpan dan Cetak Struk** langsung mencetak ke printer thermal tanpa popup dialog print browser.
+
+> Panduan teknis lengkap agent juga tersedia di [`scripts/print-agent/README.md`](scripts/print-agent/README.md) dan paket siap ekstrak di [`scripts/kasir-nirwana-print-agent.zip`](scripts/kasir-nirwana-print-agent.zip).
+
+## 1. Konfigurasi di Server Laravel (`.env`)
+
+Tambahkan baris berikut di file `.env` server (lokal atau hosting/VPS):
+
+```env
+THERMAL_PRINT_ENABLED=true
+THERMAL_PRINT_AGENT_TOKEN=ganti-dengan-token-rahasia-bebas
+THERMAL_PRINT_PAPER_WIDTH=58
+THERMAL_PRINT_AUTO_CUT=true
+```
+
+- Ubah `THERMAL_PRINT_PAPER_WIDTH` ke `80` jika menggunakan kertas 80mm.
+- Ubah `THERMAL_PRINT_AUTO_CUT=false` jika printer tidak memiliki auto-cutter.
+- Pastikan migrasi database sudah dijalankan (`php artisan migrate`).
+- Bersihkan/refresh config cache:
+  ```bash
+  php artisan config:clear
+  ```
+
+## 2. Setup Print Agent di PC Windows (Printer USB)
+
+Gunakan folder [`scripts/print-agent`](scripts/print-agent) (atau ekstrak `scripts/kasir-nirwana-print-agent.zip` jika dipasang di PC lain).
+
+1. **Cek nama persis printer di Windows**
+   Jalankan **`list-printers.bat`**, lalu salin nilai di kolom **`Name`**.
+2. **Buat `config.json`**
+   Salin `config.example.json` menjadi `config.json`, lalu sesuaikan:
+   ```json
+   {
+     "server_url": "http://127.0.0.1:8000",
+     "token": "ganti-dengan-token-rahasia-bebas",
+     "mode": "printer",
+     "printer_name": "NAMA_PRINTER_DARI_LIST_PRINTERS",
+     "poll_interval_ms": 1500
+   }
+   ```
+   - `server_url`: URL aplikasi kasir (mis. `https://kasir.domainkamu.com`).
+   - `token`: harus sama persis dengan `THERMAL_PRINT_AGENT_TOKEN` di `.env` server.
+   - `mode`: wajib `"printer"` (bukan `"preview"`).
+3. **Tes cetak**
+   Jalankan **`test-print.bat`** untuk memastikan struk tes langsung keluar dari printer fisik.
+4. **Jalankan agent & auto-start**
+   - Jalankan **`start-print-agent.bat`** dan pastikan muncul log `Koneksi server OK!`.
+   - Jalankan **`install-startup.bat`** agar Print Agent otomatis aktif setiap PC dinyalakan ulang.
+
+## 3. Alur Saat Kasir Mencetak Struk
+
+1. Kasir klik **Simpan dan Cetak** → **Simpan dan Cetak Struk**.
+2. Aplikasi menyimpan transaksi dan mengirim request ke `POST /kasir/{id}/nota`.
+3. Server membuat antrean ESC/POS di tabel `print_jobs`.
+4. Print Agent mengambil antrean tiap 1,5 detik lalu langsung mencetak ke printer Windows.
+
+> **Catatan:** Print Agent mengirim data **RAW ESC/POS** (cocok untuk printer thermal seperti Eppos, Xprinter, POS-58/80).
+
+---
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">
