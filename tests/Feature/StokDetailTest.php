@@ -126,7 +126,70 @@ class StokDetailTest extends TestCase
             ->assertJsonPath('data.0.jenis_transaksi', 'pembelian')
             ->assertJsonPath('data.0.satuan', 'Tabung')
             ->assertJsonPath('data.0.harga_satuan', 25000)
-            ->assertJsonPath('data.0.subtotal', 650000);
+            ->assertJsonPath('data.0.subtotal', 650000)
+            ->assertJsonPath('data.0.edit_url', null);
+    }
+
+    public function test_detail_returns_edit_urls_only_for_permitted_transaction_types(): void
+    {
+        $user = $this->viewer();
+        $role = $user->roles()->first();
+        $role->permissions()->attach([
+            Permission::create(['name' => 'pembelian.update', 'slug' => 'pembelian.update'])->id,
+            Permission::create(['name' => 'produksi.update', 'slug' => 'produksi.update'])->id,
+            Permission::create(['name' => 'kasir.update', 'slug' => 'kasir.update'])->id,
+        ]);
+
+        $barang = Barang::create([
+            'nama_barang' => 'Tepung Maizena',
+            'kategori' => 'produksi',
+            'sub_kategori' => 'bahan_baku',
+            'satuan' => 'kg',
+            'status' => 'aktif',
+        ]);
+
+        $cases = [
+            ['jenis' => 'pembelian', 'kode' => 'BELI20261226001', 'tanggal' => '2026-12-26', 'expected' => 'pembelian.edit'],
+            ['jenis' => 'produksi', 'kode' => 'PROD20261226001', 'tanggal' => '2026-12-25', 'expected' => 'produksi.edit'],
+            ['jenis' => 'penjualan', 'kode' => 'AS20261226001', 'tanggal' => '2026-12-24', 'expected' => 'kasir.edit'],
+            ['jenis' => 'pemakaian', 'kode' => 'PAKAI20261226001', 'tanggal' => '2026-12-23', 'expected' => null],
+        ];
+
+        $expectedUrls = [];
+        foreach ($cases as $case) {
+            $trx = Transaksi::create([
+                'tanggal' => $case['tanggal'],
+                'total_bayar' => 10000,
+                'customer_bayar' => 10000,
+                'status_pembayaran' => 'lunas',
+                'jenis_transaksi' => $case['jenis'],
+                'kode_transaksi' => $case['kode'],
+                'status' => 'aktif',
+            ]);
+            Transaksi_detail::create([
+                'transaksi_id' => $trx->id,
+                'barang_id' => $barang->id,
+                'jumlah' => 1,
+                'jumlah_satuan_terkecil' => 1,
+                'satuan' => 'kg',
+                'satuan_stok' => 'kg',
+                'faktor_satuan' => 1,
+                'nama_barang' => 'Tepung Maizena',
+                'harga_satuan' => 10000,
+                'subtotal' => 10000,
+                'kategori_barang' => 'jadi',
+                'status' => 'aktif',
+            ]);
+            $expectedUrls[] = $case['expected'] ? route($case['expected'], $trx->id, false) : null;
+        }
+
+        $this->actingAs($user)
+            ->getJson(route('stok.detail', $barang->id))
+            ->assertOk()
+            ->assertJsonPath('data.0.edit_url', $expectedUrls[0])
+            ->assertJsonPath('data.1.edit_url', $expectedUrls[1])
+            ->assertJsonPath('data.2.edit_url', $expectedUrls[2])
+            ->assertJsonPath('data.3.edit_url', $expectedUrls[3]);
     }
 
     public function test_detail_shows_customer_for_jadi_and_produksi_produk_jadi(): void

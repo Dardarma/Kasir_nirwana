@@ -73,13 +73,21 @@ class ControllerStok extends Controller
         return view('stok.index', compact('stok', 'konversiStok', 'judul', 'formAction'));
     }
 
-    public function getDetail($id)
+    public function getDetail(Request $request, $id)
     {
         $barang = Barang::whereNotIn('sub_kategori', [Barang::PENOLONG_ALAT, Barang::NON_STOK])
             ->findOrFail($id);
 
         $showCustomer = $barang->kategori === 'jadi'
             || ($barang->kategori === 'produksi' && $barang->sub_kategori === 'produk_jadi');
+
+        $user = $request->user();
+        $editRoutes = [
+            'penjualan' => ['route' => 'kasir.edit', 'permission' => 'kasir.update'],
+            'pembelian' => ['route' => 'pembelian.edit', 'permission' => 'pembelian.update'],
+            'produksi' => ['route' => 'produksi.edit', 'permission' => 'produksi.update'],
+            'pemakaian' => ['route' => 'pemakaian.edit', 'permission' => 'pemakaian.update'],
+        ];
 
         $details = DB::table('transaksi_detail as td')
             ->join('transaksi as t', 't.id', '=', 'td.transaksi_id')
@@ -88,6 +96,7 @@ class ControllerStok extends Controller
             ->where('t.status', 'aktif')
             ->where('td.status', 'aktif')
             ->select([
+                't.id as transaksi_id',
                 't.kode_transaksi',
                 't.tanggal',
                 't.jenis_transaksi',
@@ -99,7 +108,15 @@ class ControllerStok extends Controller
             ])
             ->orderByDesc('t.tanggal')
             ->orderByDesc('td.id')
-            ->get();
+            ->get()
+            ->map(function ($row) use ($user, $editRoutes) {
+                $config = $editRoutes[$row->jenis_transaksi] ?? null;
+                $row->edit_url = ($config && ($user?->hasPermission($config['permission']) ?? false))
+                    ? route($config['route'], $row->transaksi_id, false)
+                    : null;
+
+                return $row;
+            });
 
         return response()->json([
             'status' => 'success',

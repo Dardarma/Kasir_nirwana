@@ -47,11 +47,12 @@
                                 <th style="white-space: nowrap;">Satuan</th>
                                 <th style="white-space: nowrap;">Harga@</th>
                                 <th style="white-space: nowrap;">Harga Total</th>
+                                <th style="white-space: nowrap;">Aksi</th>
                             </tr>
                         </thead>
                         <tbody id="stok-detail-items">
                             <tr>
-                                <td colspan="7" class="text-center text-muted">Pilih barang untuk melihat detail.</td>
+                                <td colspan="8" class="text-center text-muted">Pilih barang untuk melihat detail.</td>
                             </tr>
                         </tbody>
                     </table>

@@ -166,7 +166,7 @@
                 document.getElementById('stok-detail-sub-kategori').textContent = '-';
                 document.getElementById('stok-detail-satuan').textContent = '-';
                 customerCol.hidden = true;
-                tbody.innerHTML = '<tr><td colspan="7" class="text-center">Memuat data...</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center">Memuat data...</td></tr>';
 
                 try {
                     const response = await fetch(this.dataset.url, {
@@ -179,7 +179,7 @@
 
                     const barang = result.barang || {};
                     const showCustomer = Boolean(result.show_customer);
-                    const colCount = showCustomer ? 8 : 7;
+                    const colCount = showCustomer ? 9 : 8;
 
                     document.getElementById('stok-detail-nama').textContent = barang.nama_barang || '-';
                     document.getElementById('stok-detail-kategori').textContent = barang.kategori
@@ -201,6 +201,9 @@
                         const customerCell = showCustomer
                             ? `<td style="white-space: nowrap;">${escapeHtmlText(item.customer || '-')}</td>`
                             : '';
+                        const actionCell = item.edit_url
+                            ? `<a href="${escapeHtmlText(item.edit_url)}" class="btn btn-warning btn-sm">Edit</a>`
+                            : '<span class="text-muted">-</span>';
 
                         return `
                             <tr>
@@ -212,11 +215,12 @@
                                 <td style="white-space: nowrap;">${escapeHtmlText(item.satuan || '-')}</td>
                                 <td style="white-space: nowrap;">Rp ${formatRupiahStok(item.harga_satuan)}</td>
                                 <td style="white-space: nowrap;">Rp ${formatRupiahStok(item.subtotal)}</td>
+                                <td style="white-space: nowrap;">${actionCell}</td>
                             </tr>
                         `;
                     }).join('');
                 } catch (error) {
-                    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger">${escapeHtmlText(error.message || 'Gagal memuat detail stok.')}</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger">${escapeHtmlText(error.message || 'Gagal memuat detail stok.')}</td></tr>`;
                 }
             });
         });
